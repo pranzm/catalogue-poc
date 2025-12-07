@@ -4,14 +4,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 # use absolute imports
-from app.routers import upload, parse, export, assets
+from app.routers import upload, parse, export, assets, datasets, templates
 from app.services.storage import DATA_DIR
+from app.services.db import init_db
 
 app = FastAPI(title="Catalogue POC")
+# Ensure DB tables exist on startup
+init_db()
 app.include_router(upload.router)
 app.include_router(parse.router)
 app.include_router(assets.router)
 app.include_router(export.router)
+app.include_router(datasets.router)
+app.include_router(templates.router)
 
 app.add_middleware(
     CORSMiddleware,

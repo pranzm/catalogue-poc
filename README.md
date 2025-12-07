@@ -8,6 +8,7 @@ Turn static catalogue PDFs into editable templates. The backend ingests a PDF, r
 - `app/` — FastAPI backend (upload, parse, asset save, export). Entry: `app/main.py`; run helper: `run.sh`.
 - `web/` — Vite + React 19 frontend (canvas editor powered by Konva + zustand). Dev proxy points `/api` and `/data` to the backend.
 - Data lives under `app/data/<docId>/` (PDF, `template.json`, `assets/`, `bg/`). Legacy data under `app/app/data/` is migrated on access.
+- Templates/datasets are also persisted in `app/catalogue.db` (SQLite) for reuse.
 
 ## Prerequisites
 - Python 3.10+ with `pip`.
@@ -45,12 +46,24 @@ The dev server proxies `/api` and `/data` to `http://localhost:8000`; keep the b
 3) Edit in the UI: thumbnails + Konva canvas, replace images via `POST /api/asset/{docId}`.  
 4) Export: `POST /api/export/{docId}` (optionally send `selectedPages` or `tpl` in JSON) → downloads a composed PDF.
 
+## Templates, fields, datasets
+- Persist templates: templates are saved to SQLite automatically on parse/export; list via `GET /api/templates` or fetch one via `GET /api/templates/{docId}`.
+- Starter template: the API exposes a built-in starter layout (`docId: starter`), selectable in the UI without uploading a PDF.
+- Extract reusable fields: `GET /api/fields/{docId}` returns normalized text fields from the template (derived from text items).
+- Ingest Excel datasets: `POST /api/dataset/{docId}` with an `.xlsx` file saves rows/columns to the DB; list with `GET /api/dataset` (filter by `?doc_id=`) and inspect one via `GET /api/dataset/{datasetId}`.
+- Generate per-row catalogues: include `datasetId` (and optional `rows` indices) in `POST /api/export/{docId}` to duplicate the template for each selected row, replace matching text fields, and export a combined PDF. Text matching normalizes the text content/headers (alphanumeric + underscores, case-insensitive).
+- UI notes: left sidebar lets you pick a starter template or load any saved template, then upload `.xlsx` and link it to the current document; toggle “Use dataset” in the top toolbar to export using those rows. You can also apply a specific row into the editor to adjust positioning before export.
+
 ## API quick reference
 - `POST /api/upload` — accept PDF, allocate docId, store at `app/data/<docId>/<docId>.pdf`.
 - `POST /api/parse/{docId}` — generate backgrounds (`bg/page_*.png`), extract overlay items, persist `template.json`.
 - `GET /api/template/{docId}` — fetch last parsed template.
 - `POST /api/asset/{docId}` — save an uploaded image (png/jpg/jpeg/svg); returns `assetId`.
-- `POST /api/export/{docId}` — compose a PDF from the current template (request JSON `tpl` takes priority over disk).
+- `GET /api/templates` — list persisted templates (SQLite); `GET /api/templates/{docId}` returns one.
+- `GET /api/fields/{docId}` — extract normalized text fields from the template.
+- `POST /api/dataset/{docId}` — upload Excel (`.xlsx/.xlsm`) and store rows in SQLite.
+- `GET /api/dataset` — list datasets (optional `?doc_id=` filter); `GET /api/dataset/{datasetId}` fetches details.
+- `POST /api/export/{docId}` — compose a PDF from the current template; optional JSON keys: `tpl` (frontend state), `selectedPages`/`pages`, `datasetId`, and `rows` indices for per-row generation.
 
 ## Useful scripts & commands
 - Backend dev: `cd app && source .venv/bin/activate && ./run.sh`.
@@ -61,6 +74,7 @@ The dev server proxies `/api` and `/data` to `http://localhost:8000`; keep the b
 ## Troubleshooting
 - Fonts: for non-Latin text, set `CATALOGUE_FALLBACK_FONT` to a system TTF (default uses bundled `app/resources/fonts/NotoSans-Regular.ttf` or Arial Unicode on macOS).
 - Data cleanup: delete `app/data/<docId>/` to remove a document and its assets/backgrounds.
+- SQLite cleanup: delete `app/catalogue.db` to wipe stored templates/datasets.
 - CORS: already open to `*` in `app/main.py`; the Vite dev proxy handles local dev.
 
 ## Repo tips

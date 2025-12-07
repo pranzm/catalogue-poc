@@ -3,6 +3,9 @@ from typing import Optional, List, Dict, Any
 
 from ..services.storage import get_doc_dir, load_template, save_template
 from ..services.composer import compose_pdf
+from ..services.db import get_dataset
+from ..services.fields import build_template_for_rows
+from ..services.storage import download_asset_from_url
 from ..models.template import Template
 
 router = APIRouter(prefix="/api", tags=["export"])
@@ -48,12 +51,36 @@ async def export_pdf(doc_id: str, request: Request):
     # Prefer client-sent template (fresh editor state). Otherwise load from disk.
     if "tpl" in payload and payload["tpl"]:
         try:
-            tpl = Template.parse_obj(payload["tpl"])
+            tpl_base = Template.parse_obj(payload["tpl"])
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid 'tpl': {e}")
-        save_template(doc_id, tpl)
+        save_template(doc_id, tpl_base)
     else:
-        tpl = load_template(doc_id)
+        tpl_base = load_template(doc_id)
+
+    # If a datasetId is provided, generate per-row copies and append
+    dataset_id = payload.get("datasetId")
+    row_indexes = payload.get("rows") or payload.get("rowIndexes") or None
+    if dataset_id:
+        ds = get_dataset(int(dataset_id))
+        if not ds:
+            raise HTTPException(404, "dataset not found")
+        rows = ds.get("rows", [])
+        if row_indexes:
+            try:
+                idx = set(int(i) for i in row_indexes)
+                rows = [r for i, r in enumerate(rows) if i in idx]
+            except Exception:
+                pass
+        if not rows:
+            raise HTTPException(400, "no rows selected for dataset export")
+        tpl, _page_count = build_template_for_rows(
+            tpl_base,
+            rows,
+            download_asset=lambda url: download_asset_from_url(doc_id, url),
+        )
+    else:
+        tpl = tpl_base
 
     _sanitize_items_inplace(tpl)
     tpl = _filter_pages(tpl, selected)

@@ -104,7 +104,8 @@ a { color: inherit; text-decoration: none; }
 /* -------------------------------------------------------
    File input (pretty label)
 ------------------------------------------------------- */
-label.file {
+label.file,
+button.file {
   display: inline-block;
   border: 1px dashed #475569;
   color: #e2e8f0;
@@ -112,9 +113,12 @@ label.file {
   border-radius: 8px;
   cursor: pointer;
   user-select: none;
+  background: transparent;
 }
-label.file:hover { background: rgba(226,232,240,.06); }
+label.file:hover,
+button.file:hover { background: rgba(226,232,240,.06); }
 label.file input { display: none; }
+button.file:disabled { opacity: .6; cursor: not-allowed; }
 
 /* -------------------------------------------------------
    Range (zoom slider)

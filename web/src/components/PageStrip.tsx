@@ -7,24 +7,52 @@ export default function PageStrip() {
   const { docId, pages, currentPage, setCurrentPage, selectedPages, togglePageSelected, selectAllPages, clearSelectedPages } = useEditor()
   const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([])
 
+  const makePlaceholders = (scale = 0.18) => {
+    const list: HTMLCanvasElement[] = []
+    pages.forEach((pg) => {
+      const c = document.createElement('canvas')
+      c.width = pg.width * scale
+      c.height = pg.height * scale
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#f1f5f9'
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.strokeRect(4, 4, c.width - 8, c.height - 8)
+      ctx.fillStyle = '#94a3b8'
+      ctx.font = '12px sans-serif'
+      ctx.fillText(`Page ${pg.pageIndex + 1}`, 10, 18)
+      list.push(c)
+    })
+    setThumbs(list)
+  }
+
   useEffect(() => {
     let cancel = false
     ;(async () => {
       if (!docId || pages.length === 0) { setThumbs([]); return }
-      const url = `/data/${docId}/${docId}.pdf`
-      const pdf = await pdfjs.getDocument(url).promise
-      const list: HTMLCanvasElement[] = []
-      for (let i = 0; i < pdf.numPages; i++) {
-        const pg = await pdf.getPage(i + 1)
-        const viewport = pg.getViewport({ scale: 0.18 })
-        const c = document.createElement('canvas')
-        c.width = viewport.width
-        c.height = viewport.height
-        const ctx = c.getContext('2d')!
-        await pg.render({ canvasContext: ctx, viewport }).promise
-        list.push(c)
+      // Starter or missing PDF: use placeholders instead of /data fetch
+      if (docId === 'starter') {
+        makePlaceholders()
+        return
       }
-      if (!cancel) setThumbs(list)
+      try {
+        const url = `/data/${docId}/${docId}.pdf`
+        const pdf = await pdfjs.getDocument(url).promise
+        const list: HTMLCanvasElement[] = []
+        for (let i = 0; i < pdf.numPages; i++) {
+          const pg = await pdf.getPage(i + 1)
+          const viewport = pg.getViewport({ scale: 0.18 })
+          const c = document.createElement('canvas')
+          c.width = viewport.width
+          c.height = viewport.height
+          const ctx = c.getContext('2d')!
+          await pg.render({ canvasContext: ctx, viewport }).promise
+          list.push(c)
+        }
+        if (!cancel) setThumbs(list)
+      } catch (err) {
+        if (!cancel) makePlaceholders()
+      }
     })()
     return () => { cancel = true }
   }, [docId, pages.length])
