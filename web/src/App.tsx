@@ -6,7 +6,7 @@ import PageStrip from './components/PageStrip'
 import PageCanvas from './components/PageCanvas'
 import Inspector from './components/Inspector'
 import { uploadDataset, fetchDataset } from './api/dataset'
-import { applyTemplateRow, fetchTemplate, fetchTemplates } from './api/templates'
+import { applyTemplateRow, applyTemplateAll, fetchTemplate, fetchTemplates } from './api/templates'
 
 const LOCAL_STARTER = {
   docId: 'starter',
@@ -27,7 +27,7 @@ const LOCAL_STARTER = {
 }
 
 export default function App() {
-  const { pages, setPages, setDocId, currentPage, setDatasetMeta, datasetId, datasetName, datasetRows } = useEditor()
+  const { pages, setPages, setDocId, currentPage, setDatasetMeta, datasetId, datasetName, datasetRows, datasetFields, setDatasetFields } = useEditor()
   const [docId, setDoc] = useState<string>()
   const containerRef = useRef<HTMLDivElement>(null)
   const datasetInputRef = useRef<HTMLInputElement>(null)
@@ -39,6 +39,8 @@ export default function App() {
   const [rowPreviewIdx, setRowPreviewIdx] = useState<number>(0)
   const [rowPreviewMsg, setRowPreviewMsg] = useState<string>()
   const [datasetPreview, setDatasetPreview] = useState<{ fields: string[]; rows: any[] }>({ fields: [], rows: [] })
+  const [applyingAll, setApplyingAll] = useState(false)
+  const [imageField, setImageField] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     const onResize = () => {
@@ -100,6 +102,7 @@ export default function App() {
       const res = await uploadDataset(docId, file, file.name)
       const ds = await fetchDataset(res.datasetId)
       setDatasetMeta({ id: res.datasetId, name: file.name, rows: ds.rows?.length || res.rows })
+      setDatasetFields(ds.fields || [])
       setDatasetPreview({ fields: ds.fields || [], rows: ds.rows || [] })
       setDatasetMessage(`Dataset saved (${res.rows} rows)`)
     } catch (err: any) {
@@ -122,11 +125,26 @@ export default function App() {
     if (!docId || !datasetId) { setRowPreviewMsg('Upload PDF/template and dataset first'); return }
     setRowPreviewMsg(undefined)
     try {
-      const tpl = await applyTemplateRow(docId, datasetId, rowPreviewIdx)
+      const tpl = await applyTemplateRow(docId, datasetId, rowPreviewIdx, imageField)
       hydratePages(tpl, docId)
       setRowPreviewMsg(`Row ${rowPreviewIdx} applied for editing`)
     } catch (err: any) {
       setRowPreviewMsg(err?.response?.data?.detail || 'Failed to apply row')
+    }
+  }
+
+  async function onApplyAllRows() {
+    if (!docId || !datasetId) { setRowPreviewMsg('Upload PDF/template and dataset first'); return }
+    setApplyingAll(true)
+    setRowPreviewMsg(undefined)
+    try {
+      const tpl = await applyTemplateAll(docId, datasetId, undefined, imageField)
+      hydratePages(tpl, docId)
+      setRowPreviewMsg(`All rows applied (${datasetRows ?? ''})`)
+    } catch (err: any) {
+      setRowPreviewMsg(err?.response?.data?.detail || 'Failed to apply all rows (may be large)')
+    } finally {
+      setApplyingAll(false)
     }
   }
 
@@ -185,6 +203,19 @@ export default function App() {
             {datasetMessage && <div style={{ marginTop: 8, fontSize: 12, color: '#f97316' }}>{datasetMessage}</div>}
 
           <div style={{ marginTop: 16, fontSize: 12, color: '#cbd5e1' }}>Preview a dataset row into the editor to tweak positions/content before exporting.</div>
+          {datasetFields && datasetFields.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <label style={{ fontSize: 12, color: '#cbd5e1' }}>Image column</label>
+              <select
+                value={imageField || ''}
+                onChange={(e) => setImageField(e.target.value || undefined)}
+                style={{ width: '100%', padding: 6, borderRadius: 6, border: '1px solid #475569', background: '#0f172a', color: '#e2e8f0', marginTop: 4 }}
+              >
+                <option value="">Auto (embedded / URL)</option>
+                {datasetFields.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </div>
+          )}
           <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
               type="number"
@@ -194,6 +225,11 @@ export default function App() {
               style={{ width: 80, padding: 6, borderRadius: 6, border: '1px solid #475569', background: '#0f172a', color: '#e2e8f0' }}
             />
             <button className="file" onClick={onPreviewRow} disabled={!datasetId || loadingTemplate}>Apply row</button>
+          </div>
+          <div style={{ marginTop: 8 }}>
+            <button className="file" onClick={onApplyAllRows} disabled={!datasetId || applyingAll} style={{ width: '100%', borderStyle: 'dashed' }}>
+              {applyingAll ? 'Applying all…' : 'Apply all rows'}
+            </button>
           </div>
           {rowPreviewMsg && <div style={{ marginTop: 6, fontSize: 12, color: '#f97316' }}>{rowPreviewMsg}</div>}
 

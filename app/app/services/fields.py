@@ -2,6 +2,7 @@
 import re
 from copy import deepcopy
 from typing import Dict, Iterable, List, Tuple, Optional
+import math
 
 from app.models.template import Template
 
@@ -68,6 +69,7 @@ def apply_row_to_template(
     row: Dict[str, str],
     doc_id: Optional[str] = None,
     download_asset: Optional[callable] = None,
+    image_field: Optional[str] = None,
 ) -> Template:
     """
     Return a new Template with text fields replaced by values from the row.
@@ -89,7 +91,12 @@ def apply_row_to_template(
         desc = _pick(row_norm, "description", "desc", "details") or ""
         price = _pick(row_norm, "mrp_roi", "mrp south", "mrp", "price") or ""
         cta = _pick(row_norm, "sap code", "code", "final code", "master code") or ""
-        image_url = _pick(row_norm, "final image high res link", "image in catalogue", "image", "image url", "catalogue location")
+        image_url = _pick(row_norm, "image in catalogue", "final image high res link", "image", "image url", "catalogue location")
+        # If a specific image field is requested, take its value (assetId or filename)
+        if image_field:
+            val = row.get(image_field) or row_norm.get(_normalize(image_field))
+            if val:
+                image_url = str(val)
         starter_content = {
             "title": title,
             "subtitle": subtitle,
@@ -112,12 +119,21 @@ def apply_row_to_template(
                     updated["content"] = starter_content[it["id"]]
                     mapped.append(updated)
                     replaced += 1
-                elif it.get("type") == "image" and it.get("id") == "image" and starter_content.get("image_url"):
+                elif it.get("type") == "image" and it.get("id") == "image":
                     updated = dict(it)
-                    if download_asset:
-                        asset_rel = download_asset(starter_content["image_url"])
-                        if asset_rel:
-                            updated["assetId"] = asset_rel
+                    # embedded image already present
+                    emb = row.get("embedded_image")
+                    if emb:
+                        updated["assetId"] = emb
+                    elif starter_content.get("image_url"):
+                        img_val = starter_content["image_url"]
+                        # If already an asset or filename, set directly
+                        if img_val.startswith("assets/") or ("/" not in img_val and "." in img_val):
+                            updated["assetId"] = img_val
+                        elif download_asset:
+                            asset_rel = download_asset(img_val)
+                            if asset_rel:
+                                updated["assetId"] = asset_rel
                     mapped.append(updated)
                 else:
                     mapped.append(it)
@@ -152,15 +168,75 @@ def build_template_for_rows(
     tpl: Template,
     rows: List[Dict[str, str]],
     download_asset: Optional[callable] = None,
+    image_field: Optional[str] = None,
 ) -> Tuple[Template, int]:
     """
-    Duplicate the template for each row and append the pages, updating pageIndex so
-    they remain unique/ordered. Returns (combined_template, page_count).
+    Duplicate the template for each row.
+    Special handling for starter template: pack up to 10 rows per page (2 columns x 5 rows),
+    offsetting items into a grid so pages don't explode to 1000+.
+    Returns (combined_template, page_count).
     """
+    doc_id = getattr(tpl, "docId", None)
+
+    # Starter template: pack 10 per page
+    if doc_id == "starter" and tpl.pages:
+        base_page = tpl.pages[0]
+        base_items = base_page.items
+
+        # bounding box of base items to estimate tile size
+        minx = min((it.x for it in base_items), default=0.0)
+        miny = min((it.y for it in base_items), default=0.0)
+        maxx = max((it.x + it.w for it in base_items), default=400.0)
+        maxy = max((it.y + it.h for it in base_items), default=400.0)
+        tile_w = max(200.0, maxx - minx)
+        tile_h = max(200.0, maxy - miny)
+        gutter = 40.0
+        cols = 2
+        rows_per_page = 5
+
+        combined_pages: List[Dict[str, Any]] = []
+        page_idx = 0
+
+        for chunk_start in range(0, len(rows), cols * rows_per_page):
+            chunk = rows[chunk_start: chunk_start + cols * rows_per_page]
+            page_items: List[Dict[str, Any]] = []
+
+            for idx, row in enumerate(chunk):
+                filled = apply_row_to_template(tpl, row, doc_id, download_asset)
+                if not filled.pages:
+                    continue
+                # take first page items
+                items = filled.pages[0].items
+                slot_row = idx // cols
+                slot_col = idx % cols
+                dx = gutter + slot_col * (tile_w + gutter) - minx
+                dy = gutter + slot_row * (tile_h + gutter) - miny
+                for it in items:
+                    d = it.model_dump()
+                    d["id"] = f"{d.get('id')}_{chunk_start + idx}"
+                    d["x"] = float(d.get("x", 0.0)) + dx
+                    d["y"] = float(d.get("y", 0.0)) + dy
+                    page_items.append(d)
+
+            page_width = max(base_page.width, cols * (tile_w + gutter) + gutter)
+            page_height = max(base_page.height, rows_per_page * (tile_h + gutter) + gutter)
+            combined_pages.append({
+                "pageIndex": page_idx,
+                "width": page_width,
+                "height": page_height,
+                "bg": None,
+                "items": page_items,
+            })
+            page_idx += 1
+
+        combined = Template.model_validate({"docId": tpl.docId, "pages": combined_pages})
+        return combined, len(combined.pages)
+
+    # Default: one page per row
     combined_pages = []
     offset = 0
     for row in rows:
-        filled = apply_row_to_template(tpl, row, getattr(tpl, "docId", None), download_asset)
+        filled = apply_row_to_template(tpl, row, doc_id, download_asset, image_field)
         for p in filled.pages:
             p_dict = p.model_dump()
             p_dict["pageIndex"] = offset + p.pageIndex

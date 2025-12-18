@@ -185,3 +185,16 @@ def download_asset_from_url(doc_id: str, url: str) -> str:
         return save_asset(doc_id, name, data)
     except Exception:
         return ""
+
+
+def import_local_asset(doc_id: str, path: str) -> str:
+    """
+    Copy a local file into the doc's assets dir. Returns relative assetId or '' if missing.
+    """
+    try:
+        p = Path(path)
+        if not p.exists():
+            return ""
+        return save_asset(doc_id, p.name, p.read_bytes())
+    except Exception:
+        return ""

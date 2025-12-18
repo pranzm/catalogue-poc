@@ -10,7 +10,12 @@ export async function fetchTemplate(docId: string) {
   return res.data.template || res.data
 }
 
-export async function applyTemplateRow(docId: string, datasetId: number, rowIndex: number) {
-  const res = await axios.post(`/api/template/${docId}/apply-row`, { datasetId, rowIndex })
+export async function applyTemplateRow(docId: string, datasetId: number, rowIndex: number, imageField?: string) {
+  const res = await axios.post(`/api/template/${docId}/apply-row`, { datasetId, rowIndex, imageField })
+  return res.data
+}
+
+export async function applyTemplateAll(docId: string, datasetId: number, rowIndexes?: number[], imageField?: string) {
+  const res = await axios.post(`/api/template/${docId}/apply-all`, { datasetId, rowIndexes, imageField })
   return res.data
 }

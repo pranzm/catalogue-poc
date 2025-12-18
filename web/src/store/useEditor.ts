@@ -31,6 +31,7 @@ type State = {
   datasetId?: number
   datasetName?: string
   datasetRows?: number
+  datasetFields?: string[]
   useDataset: boolean
 
   setDocId: (id: string) => void
@@ -43,6 +44,7 @@ type State = {
   clearSelectedPages: () => void
 
   setDatasetMeta: (info: { id?: number; name?: string; rows?: number } | null) => void
+  setDatasetFields: (fields: string[]) => void
   setUseDataset: (use: boolean) => void
 
   updateItem: (pageIndex: number, id: string, patch: Partial<Item>) => void
@@ -60,7 +62,7 @@ export const useEditor = create<State>((set, get) => ({
 
   setDocId: (id) => set((s) => {
     if (s.docId === id) return { docId: id }
-    return { docId: id, selectedPages: [], datasetId: undefined, datasetName: undefined, datasetRows: undefined, useDataset: false }
+    return { docId: id, selectedPages: [], datasetId: undefined, datasetName: undefined, datasetRows: undefined, datasetFields: undefined, useDataset: false }
   }),
   setPages: (p) => set({ pages: p, currentPage: 0, selectedPages: [] }),
   setCurrentPage: (p) => set({ currentPage: p }),
@@ -76,9 +78,10 @@ export const useEditor = create<State>((set, get) => ({
   clearSelectedPages: () => set({ selectedPages: [] }),
 
   setDatasetMeta: (info) => set(() => {
-    if (!info) return { datasetId: undefined, datasetName: undefined, datasetRows: undefined, useDataset: false }
+    if (!info) return { datasetId: undefined, datasetName: undefined, datasetRows: undefined, datasetFields: undefined, useDataset: false }
     return { datasetId: info.id, datasetName: info.name, datasetRows: info.rows, useDataset: !!info.id }
   }),
+  setDatasetFields: (fields) => set(() => ({ datasetFields: fields })),
   setUseDataset: (use) => set((s) => ({ useDataset: s.datasetId ? use : false })),
 
   updateItem: (pageIndex, id, patch) =>

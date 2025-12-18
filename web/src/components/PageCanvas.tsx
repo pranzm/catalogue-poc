@@ -32,15 +32,17 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
   // cache overlay images
   useEffect(() => {
     const cache: Record<string, HTMLImageElement> = {}
-    pageModel.items.forEach((it: any) => {
-      if (it.type === 'image' && it.assetId) {
-        const im = new Image()
-        im.src = `/data/${pageModel.docId}/assets/${it.assetId.split('/').pop()}`
-        im.onload = () => setImgCache(prev => ({ ...prev, [it.id]: im }))
-        im.onerror = () => setImgCache(prev => ({ ...prev, [it.id]: undefined as any }))
-        cache[it.id] = im
-      }
-    })
+        pageModel.items.forEach((it: any) => {
+          if (it.type === 'image' && it.assetId) {
+            const im = new Image()
+            const fname = it.assetId.split('/').pop()
+            if (!fname) return
+            im.src = `/data/${pageModel.docId}/assets/${fname}`
+            im.onload = () => setImgCache(prev => ({ ...prev, [it.id]: im }))
+            im.onerror = () => setImgCache(prev => ({ ...prev, [it.id]: undefined as any }))
+            cache[it.id] = im
+          }
+        })
     setImgCache(cache)
   }, [pageModel])
 
