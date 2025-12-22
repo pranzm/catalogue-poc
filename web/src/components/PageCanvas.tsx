@@ -6,7 +6,7 @@ type Props = { pageModel: any; containerWidth: number }
 const SNAP = 8
 
 export default function PageCanvas({ pageModel, containerWidth }: Props) {
-  const { updateItem, setItemSize, setSelection, selection, zoom, deleteSelected, setCanvasScale } = useEditor()
+  const { updateItem, setItemSize, setSelection, selection, zoom, deleteSelected } = useEditor()
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null)
   const [imgCache, setImgCache] = useState<Record<string, HTMLImageElement>>({})
   const selId = selection[0]
@@ -17,14 +17,14 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
   const fitScale = useMemo(() => containerWidth / pageModel.width, [containerWidth, pageModel.width])
   const scale = fitScale * zoom
 
-  // expose scale to the store (Inspector needs it)
-  useEffect(() => { setCanvasScale(scale) }, [scale, setCanvasScale])
-
   // load clean background (rendered by backend)
   useEffect(() => {
+    if (!pageModel.bg) {
+      setBgImg(null)
+      return
+    }
     const im = new Image()
-    const bg = pageModel.bg || `bg/p${pageModel.pageIndex}.png`
-    im.src = `/data/${pageModel.docId}/${bg}`
+    im.src = `/data/${pageModel.docId}/${pageModel.bg}`
     im.onload = () => setBgImg(im)
     im.onerror = () => setBgImg(null)
   }, [pageModel.docId, pageModel.pageIndex, pageModel.bg])
@@ -32,13 +32,17 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
   // cache overlay images
   useEffect(() => {
     const cache: Record<string, HTMLImageElement> = {}
-    pageModel.items.forEach((it: any) => {
-      if (it.type === 'image' && it.assetId) {
-        const im = new Image()
-        im.src = `/data/${pageModel.docId}/assets/${it.assetId.split('/').pop()}`
-        cache[it.id] = im
-      }
-    })
+        pageModel.items.forEach((it: any) => {
+          if (it.type === 'image' && it.assetId) {
+            const im = new Image()
+            const fname = it.assetId.split('/').pop()
+            if (!fname) return
+            im.src = `/data/${pageModel.docId}/assets/${fname}`
+            im.onload = () => setImgCache(prev => ({ ...prev, [it.id]: im }))
+            im.onerror = () => setImgCache(prev => ({ ...prev, [it.id]: undefined as any }))
+            cache[it.id] = im
+          }
+        })
     setImgCache(cache)
   }, [pageModel])
 
@@ -142,7 +146,9 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
                     )}
 
                     {it.type === 'image' && (
-                      <KImage image={imgCache[it.id]} width={w} height={h} listening={false} />
+                      imgCache[it.id]
+                        ? <KImage image={imgCache[it.id]} width={w} height={h} listening={false} />
+                        : <Rect x={0} y={0} width={w} height={h} fill="#e2e8f0" stroke="#94a3b8" dash={[4, 4]} listening={false} />
                     )}
                   </Group>
                 )
