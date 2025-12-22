@@ -136,4 +136,13 @@ def list_datasets(doc_id: Optional[str] = None) -> List[Dict[str, Any]]:
             rows = conn.execute(
                 "SELECT id, doc_id, name, created_at FROM datasets ORDER BY created_at DESC"
             ).fetchall()
-    return [{"id": r["id"], "docId": r["doc_id"], "name": r["name"], "createdAt": r["created_at"]} for r in rows]
+
+def update_dataset_rows(dataset_id: int, rows: List[Dict[str, Any]]) -> None:
+    now = time.time()
+    with _LOCK, _connect() as conn:
+        conn.execute(
+            "UPDATE datasets SET rows_json=?, created_at=? WHERE id=?",
+            (json.dumps(rows, ensure_ascii=False), now, dataset_id),
+        )
+        conn.commit()
+

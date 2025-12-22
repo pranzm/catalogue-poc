@@ -91,7 +91,8 @@ def apply_row_to_template(
         desc = _pick(row_norm, "description", "desc", "details") or ""
         price = _pick(row_norm, "mrp_roi", "mrp south", "mrp", "price") or ""
         cta = _pick(row_norm, "sap code", "code", "final code", "master code") or ""
-        image_url = _pick(row_norm, "image in catalogue", "final image high res link", "image", "image url", "catalogue location")
+        # User requested to ignore "final image high res link" to avoid slow downloads
+        image_url = _pick(row_norm, "image in catalogue", "image", "image url", "catalogue_location")
         # If a specific image field is requested, take its value (assetId or filename)
         if image_field:
             val = row.get(image_field) or row_norm.get(_normalize(image_field))
@@ -156,6 +157,32 @@ def apply_row_to_template(
                         continue
                     except StopIteration:
                         pass
+                # Generic image mapping
+                elif it.get("type") == "image":
+                    updated = dict(it)
+                    # 1. Check direct key match (e.g. item id "photo" matches column "photo")
+                    key = _normalize(str(it.get("id", "")))
+                    val = _pick(row_norm, key)
+                    
+                    # 2. Check for embedded image if no direct match or if match is empty
+                    if not val:
+                        val = row.get("embedded_image")
+
+                    # 3. Check for obvious column names if still empty
+                    if not val:
+                        val = _pick(row_norm, "image", "photo", "product_image", "picture")
+
+                    if val:
+                        # If value looks like an asset path or simple filename, use it
+                        if str(val).startswith("assets/") or ("/" not in str(val) and "." in str(val)):
+                            updated["assetId"] = str(val)
+                        elif download_asset and str(val).startswith("http"):
+                             asset_rel = download_asset(str(val))
+                             if asset_rel:
+                                 updated["assetId"] = asset_rel
+                    items_filled.append(updated)
+                    continue
+
                 items_filled.append(it)
             items = items_filled
 
