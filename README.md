@@ -4,6 +4,8 @@ PDF-to-editor pipeline: upload a PDF, extract editable items, tweak them in the 
 ## Project description
 Turn static catalogue PDFs into editable templates. The backend ingests a PDF, renders clean page backgrounds, and extracts every text span and image as structured items. The React editor lets you swap images, edit text, and selectively export pages; the exporter rebuilds a brand-new PDF using the edited template with robust font handling.
 
+**New:** The **Catalogue Generator** allows uploading a Master Excel file to automatically generate a multi-page catalogue (Category → Listing → Products) which is fully editable in the browser.
+
 ## Project layout
 - `app/` — FastAPI backend (upload, parse, asset save, export). Entry: `app/main.py`; run helper: `run.sh`.
 - `web/` — Vite + React 19 frontend (canvas editor powered by Konva + zustand). Dev proxy points `/api` and `/data` to the backend.
@@ -14,6 +16,9 @@ Turn static catalogue PDFs into editable templates. The backend ingests a PDF, r
 - Python 3.10+ with `pip`.
 - Node.js 18+ and npm.
 - macOS/Linux (PyMuPDF and font paths assume a Unix-like environment).
+
+## Architecture & Deployment
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed system diagrams and **Google Cloud Deployment Plan**.
 
 ## Backend: setup & run
 ```sh

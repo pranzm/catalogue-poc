@@ -7,6 +7,8 @@ import PageCanvas from './components/PageCanvas'
 import Inspector from './components/Inspector'
 import DatasetManager from './components/DatasetManager'
 import DatasetSelector from './components/DatasetSelector'
+import CatalogueGenerator from './components/CatalogueGenerator'
+import HelpModal from './components/HelpModal'
 import { fetchDataset, previewDataset, finalizeDataset } from './api/dataset'
 import { applyTemplateRow, applyTemplateAll, fetchTemplate, fetchTemplates } from './api/templates'
 
@@ -72,6 +74,8 @@ export default function App() {
   const [previewData, setPreviewData] = useState<{ tempId: string; rows: any[]; totalRows: number; docId: string; name: string } | null>(null)
 
   const [showManager, setShowManager] = useState(false)
+  const [showCatalogueGenerator, setShowCatalogueGenerator] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [applyingAll, setApplyingAll] = useState(false)
   const [imageField, setImageField] = useState<string | undefined>(undefined)
 
@@ -215,6 +219,12 @@ export default function App() {
 
   return (
     <div style={{ height: '100vh', display: 'grid', gridTemplateRows: '56px 1fr', overflow: 'hidden' }}>
+      {showCatalogueGenerator && (
+        <CatalogueGenerator onClose={() => setShowCatalogueGenerator(false)} />
+      )}
+      {showHelp && (
+        <HelpModal onClose={() => setShowHelp(false)} />
+      )}
       {previewData && (
         <DatasetSelector
           rows={previewData.rows}
@@ -247,12 +257,29 @@ export default function App() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button className="file" onClick={() => loadTemplate('starter')} disabled={loadingTemplate}>Starter</button>
-                <button className="file" onClick={() => loadTemplate('modern')} disabled={loadingTemplate} style={{ borderColor: '#60a5fa', color: '#60a5fa' }}>Modern</button>
+                <button className="file" onClick={() => loadTemplate('starter')} disabled={loadingTemplate} title="Reset to blank starter template">Starter</button>
+                <button className="file" onClick={() => loadTemplate('modern')} disabled={loadingTemplate} style={{ borderColor: '#60a5fa', color: '#60a5fa' }} title="Load the modern design template">Modern</button>
               </div>
-              <button className="file" onClick={clearEditor} style={{ width: '100%', borderColor: '#ef4444', color: '#ef4444' }}>Clear Editor</button>
+              <button className="file" onClick={clearEditor} style={{ width: '100%', borderColor: '#ef4444', color: '#ef4444' }} title="Reset all pages to blank">Clear Editor</button>
+              <button
+                className="file"
+                onClick={() => setShowCatalogueGenerator(true)}
+                style={{ width: '100%', background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', borderColor: '#3b82f6', color: 'white', fontWeight: 600 }}
+                title="Create a multi-page PDF catalogue from an Excel file (Master sheet)"
+              >
+                📊 Generate Catalogue
+              </button>
 
-              <label className="file" style={{ textAlign: 'center' }}>
+              <button
+                className="file"
+                onClick={() => setShowHelp(true)}
+                style={{ width: '100%', borderColor: '#64748b', color: '#94a3b8' }}
+                title="View documentation and FAQs"
+              >
+                ❓ Help & FAQ
+              </button>
+
+              <label className="file" style={{ textAlign: 'center' }} title="Upload a base PDF template to overlay dynamic data on">
                 <input type="file" accept="application/pdf" onChange={onUpload} />
                 <span>Upload New PDF</span>
               </label>
@@ -261,6 +288,7 @@ export default function App() {
                 style={{ padding: 8, borderRadius: 6, border: '1px solid #334155', background: '#1e293b', color: '#e2e8f0', fontSize: 13 }}
                 onChange={(e) => loadTemplate(e.target.value)}
                 defaultValue=""
+                title="Load a saved template from the server"
               >
                 <option value="" disabled>Load saved template...</option>
                 {templateOptions.filter(t => t.docId !== 'starter' && t.docId !== 'modern').map((t) => (
@@ -290,6 +318,7 @@ export default function App() {
               style={{ width: '100%', borderStyle: 'dashed', borderColor: '#475569', background: '#0f172a', color: '#cbd5e1' }}
               onClick={triggerDatasetSelect}
               disabled={uploadingDataset}
+              title="Upload Excel file to use as data source for the editor (dataset)"
             >
               {uploadingDataset ? 'Uploading & Extracting Images…' : 'Upload .xlsx File'}
             </button>
@@ -303,6 +332,7 @@ export default function App() {
                 <button
                   onClick={() => setShowManager(true)}
                   style={{ marginTop: 8, width: '100%', padding: '4px 8px', fontSize: 12, background: '#334155', height: 28, color: '#fff', border: '1px solid #475569', borderRadius: 4, cursor: 'pointer' }}
+                  title="View, edit, or delete rows in the uploaded dataset"
                 >
                   Manage Data
                 </button>
@@ -360,12 +390,24 @@ export default function App() {
                   onChange={(e) => setRowPreviewIdx(Number(e.target.value))}
                   style={{ width: 60, padding: 8, borderRadius: 6, border: '1px solid #475569', background: '#0f172a', color: '#e2e8f0', textAlign: 'center' }}
                 />
-                <button className="file" style={{ flex: 1 }} onClick={onPreviewRow} disabled={!datasetId || loadingTemplate}>
+                <button
+                  className="file"
+                  style={{ flex: 1 }}
+                  onClick={onPreviewRow}
+                  disabled={!datasetId || loadingTemplate}
+                  title="Preview how a single row of data looks on the template"
+                >
                   Apply Single Row
                 </button>
               </div>
 
-              <button className="file" onClick={onApplyAllRows} disabled={!datasetId || applyingAll} style={{ width: '100%', marginTop: 8, borderStyle: 'solid', background: '#2563eb', color: 'white', borderColor: '#2563eb' }}>
+              <button
+                className="file"
+                onClick={onApplyAllRows}
+                disabled={!datasetId || applyingAll}
+                style={{ width: '100%', marginTop: 8, borderStyle: 'solid', background: '#2563eb', color: 'white', borderColor: '#2563eb' }}
+                title="Generate final PDF pages for ALL rows in the dataset"
+              >
                 {applyingAll ? 'Generating...' : 'Apply All & Export'}
               </button>
             </div>

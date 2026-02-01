@@ -12,6 +12,8 @@ React + TypeScript + Vite UI for editing catalogue PDFs. Upload a PDF, the backe
   - React UI shows thumbnails, a Konva canvas per page, and an inspector to change text or swap images (assets saved via `POST /api/asset/{docId}`).
 - Export 
   - `POST /api/export/{docId}` composes a new PDF from the current template; supports selected pages.
+- Catalogue Generator
+  - Upload an Excel "Master File" to automatically generate a structured multi-page catalogue (Landing, Listing, Detail pages) via `POST /api/catalogue/template`. The result is loaded into the editor for customization.
 
 ## Stack
 - Core: React 19, TypeScript, Vite 7.
@@ -34,4 +36,5 @@ React + TypeScript + Vite UI for editing catalogue PDFs. Upload a PDF, the backe
 - `src/components/PageStrip.tsx` PDF thumbnails and page selection.
 - `src/components/PageCanvas.tsx` Konva stage for backgrounds and overlay items.
 - `src/components/Inspector.tsx` edits text sizing/contents and replaces images.
+- `src/components/CatalogueGenerator.tsx` wizard for parsing Excel and generating full templates.
 - `src/api/export.ts` triggers export and downloads the resulting PDF.

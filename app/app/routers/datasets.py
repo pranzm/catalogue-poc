@@ -9,11 +9,15 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from fastapi import APIRouter, File, UploadFile, HTTPException, Query, Body
+from fastapi.responses import Response
 from openpyxl import load_workbook
 
 from app.services.db import save_dataset, list_datasets, get_dataset, save_template_record, update_dataset_rows
 from app.services.fields import extract_fields
-from app.services.storage import save_asset, load_template
+from app.services.storage import save_asset, load_template, new_doc_id, ensure_doc_dir, asset_dir, save_template
+from app.services.category_parser import parse_excel_hierarchy, get_hierarchy_summary
+from app.services.page_templates import generate_catalogue_template
+from app.services.composer import compose_pdf
 
 router = APIRouter(prefix="/api", tags=["datasets"])
 
@@ -411,3 +415,239 @@ async def delete_dataset_row(dataset_id: int, row_index: int):
     return {"status": "ok", "rows": len(rows)}
 
 
+# ============================================================================
+# Catalogue Generation Endpoints
+# ============================================================================
+
+class CatalogueGenerateRequest(BaseModel):
+    """Request body for catalogue generation."""
+    include_landing: bool = True
+    include_listing: bool = True
+    include_details: bool = True
+    products_per_listing_page: int = 6
+    sheet_name: str = "Master"
+
+
+@router.post("/catalogue/hierarchy")
+async def get_catalogue_hierarchy(file: UploadFile = File(...), sheet_name: str = Query(default="Master")):
+    """
+    Parse Excel file and return the category hierarchy for preview.
+    Does not save anything - just shows what would be generated.
+    """
+    if not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Only Excel .xlsx/.xlsm files are supported")
+    
+    temp_id = str(uuid.uuid4())
+    temp_path = TEMP_DIR / f"{temp_id}_hierarchy.xlsx"
+    
+    try:
+        content = await file.read()
+        with open(temp_path, "wb") as f:
+            f.write(content)
+        
+        hierarchy = parse_excel_hierarchy(str(temp_path), sheet_name=sheet_name)
+        summary = get_hierarchy_summary(hierarchy)
+        
+        return {
+            "tempId": temp_id,
+            "hierarchy": summary,
+            "message": f"Found {summary['total_categories']} categories, {summary['total_products']} products"
+        }
+    except Exception as e:
+        if temp_path.exists():
+            os.remove(temp_path)
+        raise HTTPException(400, f"Failed to parse Excel hierarchy: {e}")
+
+
+@router.post("/catalogue/generate")
+async def generate_catalogue(
+    file: UploadFile = File(...),
+    include_landing: bool = Query(default=True),
+    include_listing: bool = Query(default=True),
+    include_details: bool = Query(default=True),
+    products_per_page: int = Query(default=6),
+    sheet_name: str = Query(default="Master"),
+):
+    """
+    Generate a full PDF catalogue from Excel file.
+    
+    Creates:
+    - Landing page with category overview (if include_landing)
+    - Listing pages per subcategory (if include_listing)
+    - Detail pages per product (if include_details)
+    
+    Returns the composed PDF.
+    """
+    if not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Only Excel .xlsx/.xlsm files are supported")
+    
+    temp_path = None
+    try:
+        # Save temp file
+        temp_id = str(uuid.uuid4())
+        temp_path = TEMP_DIR / f"{temp_id}_catalogue.xlsx"
+        content = await file.read()
+        with open(temp_path, "wb") as f:
+            f.write(content)
+        
+        # Create a temp doc directory for the composer (and assets)
+        doc_dir = TEMP_DIR / f"{temp_id}_doc"
+        doc_dir.mkdir(parents=True, exist_ok=True)
+        assets_dir = doc_dir / "assets"
+        assets_dir.mkdir(exist_ok=True)
+        
+        # Parse hierarchy (with image extraction)
+        hierarchy = parse_excel_hierarchy(
+            str(temp_path), 
+            sheet_name=sheet_name, 
+            asset_dir=str(assets_dir)
+        )
+        
+        if not hierarchy.categories:
+            raise HTTPException(400, "No categories found in Excel file")
+        
+        # Generate template
+        template = generate_catalogue_template(
+            hierarchy=hierarchy,
+            include_landing=include_landing,
+            include_listing=include_listing,
+            include_details=include_details,
+            products_per_listing_page=products_per_page,
+        )
+        
+        # Compose PDF
+        pdf_bytes = compose_pdf(template, str(doc_dir))
+        
+        # Cleanup
+        import shutil
+        shutil.rmtree(doc_dir, ignore_errors=True)
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="catalogue_{hierarchy.source_file or "generated"}.pdf"'
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.exception("Catalogue generation failed")
+        raise HTTPException(500, f"Failed to generate catalogue: {e}")
+    finally:
+        if temp_path and temp_path.exists():
+            os.remove(temp_path)
+
+
+@router.post("/catalogue/template")
+async def create_catalogue_template(
+    file: UploadFile = File(...),
+    include_landing: bool = Query(default=True),
+    include_listing: bool = Query(default=True),
+    include_details: bool = Query(default=True),
+    products_per_page: int = Query(default=6),
+    sheet_name: str = Query(default="Master"),
+):
+    """
+    Generate an editable catalogue template (JSON) instead of a PDF.
+    - Saves extracted images to a new permanent doc folder.
+    - Returns the full template structure for the frontend editor.
+    """
+    if not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Only Excel .xlsx/.xlsm files are supported")
+    
+    temp_path = None
+    try:
+        # 1. Create a new persistent Document ID (for images/template)
+        doc_id = new_doc_id()
+        ensure_doc_dir(doc_id)
+        assets_path = asset_dir(doc_id) # /data/docId/assets
+        
+        # 2. Save uploaded Excel to temp (needed for openpyxl)
+        temp_id = str(uuid.uuid4())
+        temp_path = TEMP_DIR / f"{temp_id}_catalogue.xlsx"
+        content = await file.read()
+        with open(temp_path, "wb") as f:
+            f.write(content)
+            
+        # 3. Parse hierarchy (extracting images to PERMANENT assets dir)
+        hierarchy = parse_excel_hierarchy(
+            str(temp_path), 
+            sheet_name=sheet_name, 
+            asset_dir=assets_path
+        )
+        
+        if not hierarchy.categories:
+            raise HTTPException(400, "No categories found in Excel file")
+            
+        # 4. Generate Template Model
+        template = generate_catalogue_template(
+            hierarchy=hierarchy,
+            include_landing=include_landing,
+            include_listing=include_listing,
+            include_details=include_details,
+            products_per_listing_page=products_per_page,
+        )
+        
+        # 5. Assign the real Doc ID and Save
+        template.docId = doc_id
+        save_template(doc_id, template)
+        
+        return template
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.exception("Template generation failed")
+        raise HTTPException(500, f"Failed to generate template: {e}")
+    finally:
+        if temp_path and temp_path.exists():
+            os.remove(temp_path)
+
+
+@router.get("/catalogue/template-preview/{temp_id}")
+async def preview_catalogue_template(
+    temp_id: str,
+    include_landing: bool = Query(default=True),
+    include_listing: bool = Query(default=True),
+    include_details: bool = Query(default=True),
+    products_per_page: int = Query(default=6),
+    sheet_name: str = Query(default="Master"),
+):
+    """
+    Preview the template structure that would be generated.
+    Returns template JSON without generating PDF.
+    """
+    temp_path = TEMP_DIR / f"{temp_id}_hierarchy.xlsx"
+    if not temp_path.exists():
+        raise HTTPException(404, "Temporary file not found or expired. Please upload again.")
+    
+    try:
+        hierarchy = parse_excel_hierarchy(str(temp_path), sheet_name=sheet_name)
+        template = generate_catalogue_template(
+            hierarchy=hierarchy,
+            include_landing=include_landing,
+            include_listing=include_listing,
+            include_details=include_details,
+            products_per_listing_page=products_per_page,
+        )
+        
+        # Return template preview (limited info)
+        pages_preview = []
+        for p in template.pages:
+            pages_preview.append({
+                "pageIndex": p.pageIndex,
+                "width": p.width,
+                "height": p.height,
+                "itemCount": len(p.items),
+                "itemTypes": list(set(it.type for it in p.items))
+            })
+        
+        return {
+            "docId": template.docId,
+            "totalPages": len(template.pages),
+            "pages": pages_preview
+        }
+    except Exception as e:
+        raise HTTPException(400, f"Failed to generate template preview: {e}")

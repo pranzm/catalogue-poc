@@ -6,7 +6,7 @@ type Props = { pageModel: any; containerWidth: number }
 const SNAP = 8
 
 export default function PageCanvas({ pageModel, containerWidth }: Props) {
-  const { updateItem, setItemSize, setSelection, selection, zoom, deleteSelected } = useEditor()
+  const { updateItem, setItemSize, setSelection, selection, zoom, deleteSelected, docId } = useEditor()
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null)
   const [imgCache, setImgCache] = useState<Record<string, HTMLImageElement>>({})
   const selId = selection[0]
@@ -24,27 +24,27 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
       return
     }
     const im = new Image()
-    im.src = `/data/${pageModel.docId}/${pageModel.bg}`
+    im.src = `/data/${docId}/${pageModel.bg}`
     im.onload = () => setBgImg(im)
     im.onerror = () => setBgImg(null)
-  }, [pageModel.docId, pageModel.pageIndex, pageModel.bg])
+  }, [docId, pageModel.pageIndex, pageModel.bg])
 
   // cache overlay images
   useEffect(() => {
     const cache: Record<string, HTMLImageElement> = {}
-        pageModel.items.forEach((it: any) => {
-          if (it.type === 'image' && it.assetId) {
-            const im = new Image()
-            const fname = it.assetId.split('/').pop()
-            if (!fname) return
-            im.src = `/data/${pageModel.docId}/assets/${fname}`
-            im.onload = () => setImgCache(prev => ({ ...prev, [it.id]: im }))
-            im.onerror = () => setImgCache(prev => ({ ...prev, [it.id]: undefined as any }))
-            cache[it.id] = im
-          }
-        })
+    pageModel.items.forEach((it: any) => {
+      if (it.type === 'image' && it.assetId) {
+        const im = new Image()
+        const fname = it.assetId.split('/').pop()
+        if (!fname) return
+        im.src = `/data/${docId}/assets/${fname}`
+        im.onload = () => setImgCache(prev => ({ ...prev, [it.id]: im }))
+        im.onerror = () => setImgCache(prev => ({ ...prev, [it.id]: undefined as any }))
+        cache[it.id] = im
+      }
+    })
     setImgCache(cache)
-  }, [pageModel])
+  }, [pageModel, docId])
 
   // connect Transformer to selected node
   useEffect(() => {
@@ -158,7 +158,7 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
             <Transformer
               ref={trRef}
               rotateEnabled={false}
-              enabledAnchors={['top-left','top-right','bottom-left','bottom-right','middle-left','middle-right']}
+              enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right', 'middle-left', 'middle-right']}
               boundBoxFunc={(oldBox, newBox) => {
                 const min = 6
                 return {

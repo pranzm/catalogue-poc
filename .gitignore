@@ -24,3 +24,16 @@ dist-ssr
 *.sw?
 app/catalogue.db
 
+
+# Python
+__pycache__/
+*.pyc
+
+# App Data & Temp
+app/data/
+app/xls/
+app/.venv/
+.env
+
+# MacOS
+.DS_Store
