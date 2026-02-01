@@ -9,6 +9,7 @@ import DatasetManager from './components/DatasetManager'
 import DatasetSelector from './components/DatasetSelector'
 import CatalogueGenerator from './components/CatalogueGenerator'
 import HelpModal from './components/HelpModal'
+import WelcomeScreen from './components/WelcomeScreen'
 import { fetchDataset, previewDataset, finalizeDataset } from './api/dataset'
 import { applyTemplateRow, applyTemplateAll, fetchTemplate, fetchTemplates } from './api/templates'
 
@@ -78,6 +79,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false)
   const [applyingAll, setApplyingAll] = useState(false)
   const [imageField, setImageField] = useState<string | undefined>(undefined)
+  const [entered, setEntered] = useState(false)
 
   useEffect(() => {
     const onResize = () => {
@@ -219,6 +221,8 @@ export default function App() {
 
   return (
     <div style={{ height: '100vh', display: 'grid', gridTemplateRows: '56px 1fr', overflow: 'hidden' }}>
+      {!entered && <WelcomeScreen onEnter={() => setEntered(true)} />}
+
       {showCatalogueGenerator && (
         <CatalogueGenerator onClose={() => setShowCatalogueGenerator(false)} />
       )}

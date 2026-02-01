@@ -7,20 +7,45 @@ export default function PageStrip() {
   const { docId, pages, currentPage, setCurrentPage, selectedPages, togglePageSelected, selectAllPages, clearSelectedPages } = useEditor()
   const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([])
 
-  const makePlaceholders = (scale = 0.18) => {
+  const renderTemplateToCanvas = (scale = 0.18) => {
     const list: HTMLCanvasElement[] = []
+
     pages.forEach((pg) => {
       const c = document.createElement('canvas')
       c.width = pg.width * scale
       c.height = pg.height * scale
       const ctx = c.getContext('2d')!
-      ctx.fillStyle = '#f1f5f9'
+
+      // Background (Paper)
+      ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, c.width, c.height)
-      ctx.strokeStyle = '#cbd5e1'
-      ctx.strokeRect(4, 4, c.width - 8, c.height - 8)
-      ctx.fillStyle = '#94a3b8'
-      ctx.font = '12px sans-serif'
-      ctx.fillText(`Page ${pg.pageIndex + 1}`, 10, 18)
+
+      // Render simple preview of items
+      pg.items.forEach(it => {
+        const x = it.x * scale
+        const y = it.y * scale
+        const w = (it.w || 100) * scale
+        const h = (it.h || 20) * scale
+
+        if (it.type === 'image') {
+          ctx.fillStyle = '#e2e8f0'
+          ctx.fillRect(x, y, w, h)
+          ctx.strokeStyle = '#cbd5e1'
+          ctx.strokeRect(x, y, w, h)
+        } else if (it.type === 'text') {
+          // Approx text rendering
+          ctx.fillStyle = it.color || '#333'
+          // limit font size for thumbnails
+          const fontSize = Math.max(4, (it.fontSize || 12) * scale)
+          ctx.font = `${'normal'} ${fontSize}px sans-serif`
+          ctx.fillText(it.content || '', x, y + fontSize)
+        }
+      })
+
+      // Border
+      ctx.strokeStyle = '#e2e8f0'
+      ctx.strokeRect(0, 0, c.width, c.height)
+
       list.push(c)
     })
     setThumbs(list)
@@ -28,32 +53,32 @@ export default function PageStrip() {
 
   useEffect(() => {
     let cancel = false
-    ;(async () => {
-      if (!docId || pages.length === 0) { setThumbs([]); return }
-      // Starter or missing PDF: use placeholders instead of /data fetch
-      if (docId === 'starter') {
-        makePlaceholders()
-        return
-      }
-      try {
-        const url = `/data/${docId}/${docId}.pdf`
-        const pdf = await pdfjs.getDocument(url).promise
-        const list: HTMLCanvasElement[] = []
-        for (let i = 0; i < pdf.numPages; i++) {
-          const pg = await pdf.getPage(i + 1)
-          const viewport = pg.getViewport({ scale: 0.18 })
-          const c = document.createElement('canvas')
-          c.width = viewport.width
-          c.height = viewport.height
-          const ctx = c.getContext('2d')!
-          await pg.render({ canvasContext: ctx, viewport }).promise
-          list.push(c)
+      ; (async () => {
+        if (!docId || pages.length === 0) { setThumbs([]); return }
+        // Starter or missing PDF: use placeholders instead of /data fetch
+        if (docId === 'starter' || docId?.startsWith('catalogue_')) {
+          renderTemplateToCanvas()
+          return
         }
-        if (!cancel) setThumbs(list)
-      } catch (err) {
-        if (!cancel) makePlaceholders()
-      }
-    })()
+        try {
+          const url = `/data/${docId}/${docId}.pdf`
+          const pdf = await pdfjs.getDocument(url).promise
+          const list: HTMLCanvasElement[] = []
+          for (let i = 0; i < pdf.numPages; i++) {
+            const pg = await pdf.getPage(i + 1)
+            const viewport = pg.getViewport({ scale: 0.18 })
+            const c = document.createElement('canvas')
+            c.width = viewport.width
+            c.height = viewport.height
+            const ctx = c.getContext('2d')!
+            await pg.render({ canvasContext: ctx, viewport }).promise
+            list.push(c)
+          }
+          if (!cancel) setThumbs(list)
+        } catch (err) {
+          if (!cancel) renderTemplateToCanvas()
+        }
+      })()
     return () => { cancel = true }
   }, [docId, pages.length])
 
