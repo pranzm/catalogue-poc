@@ -26,22 +26,26 @@ type State = {
   currentPage: number
   zoom: number
   selection: string[]
-  /** canvas scale used by PageCanvas = fitScale * zoom */
-  canvasScale: number
-
   /** export selection */
   selectedPages: number[]
+  datasetId?: number
+  datasetName?: string
+  datasetRows?: number
+  datasetFields?: string[]
+  useDataset: boolean
 
   setDocId: (id: string) => void
   setPages: (p: PageModel[]) => void
   setCurrentPage: (p: number) => void
   setZoom: (z: number) => void
   setSelection: (ids: string[]) => void
-  setCanvasScale: (s: number) => void
-
   togglePageSelected: (i: number) => void
   selectAllPages: () => void
   clearSelectedPages: () => void
+
+  setDatasetMeta: (info: { id?: number; name?: string; rows?: number } | null) => void
+  setDatasetFields: (fields: string[]) => void
+  setUseDataset: (use: boolean) => void
 
   updateItem: (pageIndex: number, id: string, patch: Partial<Item>) => void
   setItemSize: (pageIndex: number, id: string, w: number, h: number) => void
@@ -53,15 +57,17 @@ export const useEditor = create<State>((set, get) => ({
   currentPage: 0,
   zoom: 1,
   selection: [],
-  canvasScale: 1,
   selectedPages: [],
+  useDataset: false,
 
-  setDocId: (id) => set({ docId: id, selectedPages: [] }),
+  setDocId: (id) => set((s) => {
+    if (s.docId === id) return { docId: id }
+    return { docId: id, selectedPages: [], datasetId: undefined, datasetName: undefined, datasetRows: undefined, datasetFields: undefined, useDataset: false }
+  }),
   setPages: (p) => set({ pages: p, currentPage: 0, selectedPages: [] }),
   setCurrentPage: (p) => set({ currentPage: p }),
   setZoom: (z) => set({ zoom: Math.max(0.25, Math.min(3, z)) }),
   setSelection: (ids) => set({ selection: ids }),
-  setCanvasScale: (s) => set({ canvasScale: s }),
 
   togglePageSelected: (i) => set((s) => {
     const setSel = new Set(s.selectedPages)
@@ -70,6 +76,13 @@ export const useEditor = create<State>((set, get) => ({
   }),
   selectAllPages: () => set((s) => ({ selectedPages: s.pages.map(p => p.pageIndex) })),
   clearSelectedPages: () => set({ selectedPages: [] }),
+
+  setDatasetMeta: (info) => set(() => {
+    if (!info) return { datasetId: undefined, datasetName: undefined, datasetRows: undefined, datasetFields: undefined, useDataset: false }
+    return { datasetId: info.id, datasetName: info.name, datasetRows: info.rows, useDataset: !!info.id }
+  }),
+  setDatasetFields: (fields) => set(() => ({ datasetFields: fields })),
+  setUseDataset: (use) => set((s) => ({ useDataset: s.datasetId ? use : false })),
 
   updateItem: (pageIndex, id, patch) =>
     set((s) => {

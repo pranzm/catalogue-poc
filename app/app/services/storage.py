@@ -1,6 +1,8 @@
 # app/app/services/storage.py
 import json
 import shutil
+import urllib.request
+from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -169,3 +171,30 @@ def save_asset(doc_id: str, original_name: str, file_bytes: bytes) -> str:
     out = Path(asset_save_path(doc_id, original_name))
     out.write_bytes(file_bytes)
     return f"assets/{out.name}"
+
+
+def download_asset_from_url(doc_id: str, url: str) -> str:
+    """
+    Download an image from a URL into the doc's assets folder and return the relative assetId.
+    """
+    try:
+        parsed = urlparse(url)
+        name = Path(parsed.path).name or "asset.bin"
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            data = resp.read()
+        return save_asset(doc_id, name, data)
+    except Exception:
+        return ""
+
+
+def import_local_asset(doc_id: str, path: str) -> str:
+    """
+    Copy a local file into the doc's assets dir. Returns relative assetId or '' if missing.
+    """
+    try:
+        p = Path(path)
+        if not p.exists():
+            return ""
+        return save_asset(doc_id, p.name, p.read_bytes())
+    except Exception:
+        return ""

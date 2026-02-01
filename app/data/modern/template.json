@@ -1,0 +1,126 @@
+{
+    "docId": "modern",
+    "pages": [
+        {
+            "pageIndex": 0,
+            "width": 800,
+            "height": 1100,
+            "bg": "#f8fafc",
+            "items": [
+                {
+                    "id": "Category",
+                    "type": "text",
+                    "x": 60,
+                    "y": 20,
+                    "w": 680,
+                    "h": 30,
+                    "content": "CATEGORY",
+                    "fontFamily": "Helvetica-Bold",
+                    "fontSize": 14,
+                    "color": "#94a3b8",
+                    "align": "center"
+                },
+                {
+                    "id": "bg_accent",
+                    "type": "text",
+                    "x": 0,
+                    "y": 50,
+                    "w": 800,
+                    "h": 350,
+                    "content": "",
+                    "bg": "#1e293b"
+                },
+                {
+                    "id": "Product Type",
+                    "type": "text",
+                    "x": 60,
+                    "y": 80,
+                    "w": 680,
+                    "h": 70,
+                    "content": "PRODUCT NAME",
+                    "fontFamily": "Helvetica-Bold",
+                    "fontSize": 48,
+                    "color": "#ffffff",
+                    "align": "center"
+                },
+                {
+                    "id": "Description",
+                    "type": "text",
+                    "x": 60,
+                    "y": 160,
+                    "w": 680,
+                    "h": 40,
+                    "content": "Product description here",
+                    "fontSize": 20,
+                    "color": "#94a3b8",
+                    "align": "center"
+                },
+                {
+                    "id": "embedded_image",
+                    "type": "image",
+                    "x": 100,
+                    "y": 240,
+                    "w": 600,
+                    "h": 400,
+                    "assetId": null
+                },
+                {
+                    "id": "Range",
+                    "type": "text",
+                    "x": 60,
+                    "y": 680,
+                    "w": 300,
+                    "h": 50,
+                    "content": "Category / Range",
+                    "fontSize": 16,
+                    "color": "#334155"
+                },
+                {
+                    "id": "SAP CODE",
+                    "type": "text",
+                    "x": 400,
+                    "y": 680,
+                    "w": 340,
+                    "h": 40,
+                    "content": "SKU: SAP-CODE",
+                    "fontSize": 14,
+                    "color": "#475569"
+                },
+                {
+                    "id": "Final Code",
+                    "type": "text",
+                    "x": 400,
+                    "y": 720,
+                    "w": 340,
+                    "h": 40,
+                    "content": "Code: FINAL-CODE",
+                    "fontSize": 14,
+                    "color": "#475569"
+                },
+                {
+                    "id": "MRP ROI",
+                    "type": "text",
+                    "x": 60,
+                    "y": 820,
+                    "w": 200,
+                    "h": 60,
+                    "content": "₹0.00",
+                    "fontSize": 36,
+                    "fontFamily": "Helvetica-Bold",
+                    "color": "#0f172a"
+                },
+                {
+                    "id": "MRP SOUTH",
+                    "type": "text",
+                    "x": 280,
+                    "y": 840,
+                    "w": 200,
+                    "h": 30,
+                    "content": "South: ₹0.00",
+                    "fontSize": 14,
+                    "color": "#64748b"
+                }
+            ]
+        }
+    ]
+}

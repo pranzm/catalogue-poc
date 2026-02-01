@@ -9,7 +9,7 @@ function measurePx(text: string, fontFamily = 'Helvetica', fontPx = 12) {
 }
 
 export default function Inspector() {
-  const { docId, pages, currentPage, selection, updateItem, setItemSize, deleteSelected, canvasScale } = useEditor()
+  const { docId, pages, currentPage, selection, updateItem, setItemSize, deleteSelected } = useEditor()
   const page = pages[currentPage]
   const it = page?.items.find((i) => i.id === selection[0])
 
@@ -49,7 +49,7 @@ export default function Inspector() {
               updateItem(page.pageIndex, it.id, { content })
 
               // --- auto-resize: grow width until page edge, then grow height ---
-              const scale = canvasScale || 1
+              const scale = 1
               const pxNeeded = measurePx(content, fontFamily, fontSize * scale) + 8 // small padding
               const maxDocW = Math.max(4, page.width - it.x - 2)                   // stay within page
               const maxPxW = maxDocW * scale
