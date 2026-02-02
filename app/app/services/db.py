@@ -1,4 +1,24 @@
 # app/app/services/db.py
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                          DATABASE SERVICE (SQLite)                            ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Manages persistent metadata for templates and datasets.                       ║
+║                                                                               ║
+║ PERSISTENCE STRATEGY:                                                         ║
+║   - Documents/Assets are on File System (see storage.py)                      ║
+║   - Metadata/Hierarchy/Editable states are in SQLite                          ║
+║                                                                               ║
+║ TABLES:                                                                       ║
+║   1. templates: Doc metadata (name, JSON state, timestamp)                    ║
+║   2. datasets: Excel metadata (name, fields, rows)                            ║
+║                                                                               ║
+║ CONCURRENCY:                                                                  ║
+║   Uses a global threading.Lock to ensure thread-safe SQLite access.           ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
 import json
 import sqlite3
 import threading
@@ -8,11 +28,13 @@ from typing import Any, Dict, List, Optional
 
 from .storage import BACKEND_ROOT
 
+# Database location: app/catalogue.db
 DB_PATH = BACKEND_ROOT / "catalogue.db"
 _LOCK = threading.Lock()
 
 
 def _connect() -> sqlite3.Connection:
+    """Internal helper to establish a row-factory-enabled connection."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -20,7 +42,13 @@ def _connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    """
+    Initialize database schema if it doesn't exist. Called on app startup.
+    - templates table: Stores document editing state
+    - datasets table: Stores uploaded Excel data rows and field headers
+    """
     with _LOCK, _connect() as conn:
+        # Template state table
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS templates (

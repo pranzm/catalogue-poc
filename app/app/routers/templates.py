@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Body
 
@@ -79,7 +79,7 @@ async def apply_dataset_row(doc_id: str, datasetId: int = Body(...), rowIndex: i
 
 
 @router.post("/template/{doc_id}/apply-all")
-async def apply_all_rows(doc_id: str, datasetId: int = Body(...), rowIndexes: Optional[list[int]] = Body(default=None), imageField: Optional[str] = Body(default=None)):
+async def apply_all_rows(doc_id: str, datasetId: int = Body(...), rowIndexes: Optional[List[int]] = Body(default=None), imageField: Optional[str] = Body(default=None)):
     """
     Return a template with pages duplicated for every dataset row (or selected rows),
     applying text/image replacements for each.

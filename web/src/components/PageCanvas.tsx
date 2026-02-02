@@ -1,8 +1,30 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════════╗
+ * ║                          PAGE CANVAS COMPONENT                               ║
+ * ╠══════════════════════════════════════════════════════════════════════════════╣
+ * ║ The interactive editor core, powered by Konva.js.                             ║
+ * ║                                                                               ║
+ * ║ RESPONSIBILITIES:                                                             ║
+ * ║   - Render page background (clean PNG from backend)                           ║
+ * ║   - Render overlay items (Text, Images) with correct scaling                  ║
+ * ║   - Handle drag-and-drop repositioning with snapping                          ║
+ * ║   - Handle resizing via Konva Transformer                                     ║
+ * ║   - Manage item selection and z-index (layer) sorting                         ║
+ * ║                                                                               ║
+ * ║ COORDINATE SYSTEM:                                                            ║
+ * ║   Uses a "fit-to-width" scale + user zoom. Internal coordinates are          ║
+ * ║   always in PDF points (72dpi), rendered as scaled pixels on stage.           ║
+ * ║                                                                               ║
+ * ║ OWNER: pranz.m(pranjalMedhi)                                                ║
+ * ╚══════════════════════════════════════════════════════════════════════════════╝
+ */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Stage, Layer, Group, Rect, Text as KText, Image as KImage, Transformer } from 'react-konva'
 import { useEditor } from '../store/useEditor'
 
 type Props = { pageModel: any; containerWidth: number }
+
+// Snap to grid (in PDF points)
 const SNAP = 8
 
 export default function PageCanvas({ pageModel, containerWidth }: Props) {
@@ -159,7 +181,7 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
               ref={trRef}
               rotateEnabled={false}
               enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right', 'middle-left', 'middle-right']}
-              boundBoxFunc={(oldBox, newBox) => {
+              boundBoxFunc={(_oldBox, newBox) => {
                 const min = 6
                 return {
                   ...newBox,

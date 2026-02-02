@@ -1,3 +1,23 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════════╗
+ * ║                      EDITOR STATE STORE (Zustand)                            ║
+ * ╠══════════════════════════════════════════════════════════════════════════════╣
+ * ║ Central state management for the Catalogue Studio producer.                   ║
+ * ║                                                                               ║
+ * ║ CORE STATE ENTITIES:                                                          ║
+ * ║   - pages: The primary Template model containing all UI items.                ║
+ * ║   - selection: Array of selected item IDs on the canvas.                      ║
+ * ║   - selectedPages: Indices of pages selected for export/bulk-action.          ║
+ * ║   - datasetMeta: Metadata about the linked Excel source.                      ║
+ * ║                                                                               ║
+ * ║ KEY ACTIONS:                                                                  ║
+ * ║   - setPages: Hydrates the editor with a new template (from PDF or Excel).    ║
+ * ║   - updateItem: Performs immutable updates on a specific item's property.     ║
+ * ║   - deleteSelected: Removes the currently selected item from its page.        ║
+ * ║                                                                               ║
+ * ║ OWNER: pranz.m(pranjalMedhi)                                                ║
+ * ╚══════════════════════════════════════════════════════════════════════════════╝
+ */
 import { create } from 'zustand'
 
 export type Item = {
@@ -52,7 +72,7 @@ type State = {
   deleteSelected: () => void
 }
 
-export const useEditor = create<State>((set, get) => ({
+export const useEditor = create<State>((set, _get) => ({
   pages: [],
   currentPage: 0,
   zoom: 1,

@@ -1,3 +1,25 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════════╗
+ * ║                      CATALOGUE GENERATOR WIZARD                              ║
+ * ╠══════════════════════════════════════════════════════════════════════════════╣
+ * ║ A multi-step modal for generating complex catalogues from Excel data.         ║
+ * ║                                                                               ║
+ * ║ WORKFLOW:                                                                     ║
+ * ║   Step 1: Upload Excel File                                                   ║
+ * ║           - Select file & specific sheet (e.g., "Master")                     ║
+ * ║   Step 2: Data Analysis & Preview                                             ║
+ * ║           - Backend parses hierarchy (Cat -> Subcat -> Prod)                  ║
+ * ║           - Frontend displays summary counts and tree structure               ║
+ * ║   Step 3: Configuration & Generation                                          ║
+ * ║           - Toggle landing/listing/detail page types                          ║
+ * ║           - Set products-per-page for listing pages                           ║
+ * ║           - Execute generation command to backend                              ║
+ * ║                                                                               ║
+ * ║ OWNER: pranz.m(pranjalMedhi)                                                ║
+ * ║ OUTPUT:                                                                       ║
+ * ║   A complete multi-page Template model loaded into the editor.                ║
+ * ╚══════════════════════════════════════════════════════════════════════════════╝
+ */
 import { useState, useRef } from 'react'
 import {
   previewCatalogueHierarchy,

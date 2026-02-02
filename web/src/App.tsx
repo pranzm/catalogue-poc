@@ -1,3 +1,41 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════════╗
+ * ║                    CATALOGUE STUDIO - MAIN APPLICATION                        ║
+ * ╠══════════════════════════════════════════════════════════════════════════════╣
+ * ║ This is the root React component that orchestrates the entire UI.            ║
+ * ║                                                                               ║
+ * ║ LAYOUT STRUCTURE:                                                            ║
+ * ║   ┌───────────────────────────────────────────────────────────────────────┐  ║
+ * ║   │                           Toolbar                                     │  ║
+ * ║   ├───────────┬───────────┬─────────────────────────────┬─────────────────┤  ║
+ * ║   │ Sidebar   │ PageStrip │      PageCanvas             │   Inspector     │  ║
+ * ║   │ (Source)  │ (Thumbs)  │      (Editor)               │   (Properties)  │  ║
+ * ║   └───────────┴───────────┴─────────────────────────────┴─────────────────┘  ║
+ * ║                                                                               ║
+ * ║ STATE MANAGEMENT:                                                            ║
+ * ║   Uses Zustand store (useEditor) for global state:                           ║
+ * ║   - pages: PageModel[] - all template pages                                 ║
+ * ║   - currentPage: number - active page index                                 ║
+ * ║   - selection: string | null - selected item ID                             ║
+ * ║   - docId: string - current document ID                                      ║
+ * ║   - datasetMeta: object - linked Excel dataset info                         ║
+ * ║                                                                               ║
+ * ║ USER WORKFLOWS:                                                              ║
+ * ║   1. Upload PDF → Parse → Edit items on canvas → Export PDF                 ║
+ * ║   2. Upload Excel → Preview rows → Apply to template → Export               ║
+ * ║   3. Excel Master → Generate Catalogue (multi-page) → Edit → Export         ║
+ * ║                                                                               ║
+ * ║ MODALS:                                                                      ║
+ * ║   - WelcomeScreen: Landing page shown on first load                         ║
+ * ║   - CatalogueGenerator: Excel → multi-page catalogue wizard                 ║
+ * ║   - DatasetSelector: Row selection for Excel import                         ║
+ * ║   - DatasetManager: Edit/delete dataset rows                                ║
+ * ║   - HelpModal: In-app documentation                                         ║
+ * ║                                                                               ║
+ * ║ OWNER: pranz.m(pranjalMedhi)                                                ║
+ * ╚══════════════════════════════════════════════════════════════════════════════╝
+ */
+
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { useEditor } from './store/useEditor'

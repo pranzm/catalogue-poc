@@ -1,5 +1,7 @@
 # Catalogue POC - Architecture
 
+> **OWNER**: pranz.m(pranjalMedhi)
+
 > **PDF-to-Editor Pipeline**: Transform static catalogue PDFs into editable templates, modify content in a browser-based editor, and export fresh PDFs.
 
 ---

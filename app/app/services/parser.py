@@ -1,13 +1,46 @@
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                          PDF PARSER SERVICE                                   ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Converts uploaded PDFs into editable Canvas templates.                        ║
+║                                                                               ║
+║ KEY ALGORITHM:                                                                ║
+║   1. For each PDF page, create a "clean background" PNG:                     ║
+║      - Copy page to scratch document                                         ║
+║      - White-out all images (we'll re-draw them as movable layers)           ║
+║      - White-out all text (we'll re-draw as editable text items)             ║
+║      - Render to PNG at configured DPI                                       ║
+║                                                                               ║
+║   2. Extract overlay items:                                                   ║
+║      - Images: Save each embedded image as assets/*.png                      ║
+║      - Text spans: Extract position, font, size, color, content              ║
+║                                                                               ║
+║ OUTPUT:                                                                       ║
+║   Template JSON with pages containing:                                        ║
+║     - bg: path to background PNG                                             ║
+║     - items: list of ItemModel (text/image) with position and properties     ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+║ DEPENDENCIES: PyMuPDF (fitz)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+
 import os
 from pathlib import Path
 from typing import List
 
-import fitz  # PyMuPDF
+import fitz  # PyMuPDF - the core PDF processing library
 
 from ..models.template import Template, PageModel, ItemModel
 from .storage import get_doc_dir, pdf_path, save_template
 
-# Background render DPI (trade-off: quality vs. disk/parse time)
+# ──────────────────────────────────────────────────────────────────────────────
+# CONFIGURATION
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Background render DPI: Higher = better quality but larger files and slower parsing
+# Default 150 DPI is a good balance for web display
+# Override with environment variable CATALOGUE_BG_DPI
 BG_DPI = int(os.environ.get("CATALOGUE_BG_DPI", "150"))
 
 

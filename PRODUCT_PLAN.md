@@ -1,4 +1,6 @@
 # Catalogue Studio
+
+> **OWNER**: pranz.m(pranjalMedhi)
 ## Product Vision & Strategic Plan
 
 ---

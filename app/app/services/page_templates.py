@@ -1,9 +1,33 @@
 # app/app/services/page_templates.py
 """
-Generate page templates for multi-page catalogue layouts:
-- Category Landing Page: Grid of all categories with subcategory navigation
-- Category Listing Page: Products grouped by subcategory
-- Product Detail Page: Full product specifications
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                      PAGE TEMPLATE GENERATOR SERVICE                          ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Generates multi-page catalogue layouts from parsed product hierarchy.        ║
+║                                                                               ║
+║ PAGE TYPES GENERATED:                                                        ║
+║   1. Landing Page (Category Index)                                           ║
+║      - Grid of all categories with product counts                           ║
+║      - 2-column card layout                                                  ║
+║                                                                               ║
+║   2. Listing Pages (Product Grid)                                            ║
+║      - Products grouped by subcategory                                       ║
+║      - 2x3 grid layout (6 products per page)                                ║
+║      - Breadcrumb navigation                                                 ║
+║                                                                               ║
+║   3. Detail Pages (Product Info)                                             ║
+║      - Full product specifications                                           ║
+║      - Large image + info panel layout                                       ║
+║      - Feature grid at bottom                                                ║
+║                                                                               ║
+║ COORDINATE SYSTEM:                                                           ║
+║   - Origin (0,0) at top-left                                                 ║
+║   - Units in PDF points (72 pts = 1 inch)                                   ║
+║   - A4 page: 595 × 842 pts                                                   ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+║ OUTPUT: Template model with PageModel[] containing ItemModel[]              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 from typing import List, Optional, Dict, Any

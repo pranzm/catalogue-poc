@@ -1,4 +1,6 @@
 # Catalogue POC
+
+> **OWNER**: pranz.m(pranjalMedhi)
 PDF-to-editor pipeline: upload a PDF, extract editable items, tweak them in the browser, then export a fresh PDF.
 
 ## Project description

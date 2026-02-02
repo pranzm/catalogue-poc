@@ -1,10 +1,39 @@
 # app/app/services/category_parser.py
 """
-Parse Excel Master sheet to extract category → subcategory → product hierarchy.
-Used for generating multi-page catalogue templates.
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                      EXCEL CATEGORY PARSER SERVICE                            ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Parses Excel "Master Files" to extract product hierarchy for catalogues.     ║
+║                                                                               ║
+║ INPUT:  Excel (.xlsx) with columns like:                                     ║
+║         Category | Sub Category | SAP CODE | Product Type | MRP | Image     ║
+║                                                                               ║
+║ OUTPUT: CatalogueHierarchy data model:                                       ║
+║         └── Category (e.g., "Sanitaryware")                                  ║
+║             └── SubCategory (e.g., "Wall Hung WC")                          ║
+║                 └── ProductData (SAP code, price, features, image)          ║
+║                                                                               ║
+║ KEY ALGORITHM:                                                                ║
+║   1. _find_header_row():                                                     ║
+║      - Scan first 20 rows for "Category" + "Sub Category" columns           ║
+║      - Build column index map for all fields                                 ║
+║                                                                               ║
+║   2. _extract_images():                                                      ║
+║      - Access worksheet._images (embedded images in cells)                   ║
+║      - Map each image to its anchor row                                      ║
+║      - Save to assets/ directory                                             ║
+║                                                                               ║
+║   3. Iterate data rows:                                                      ║
+║      - Extract Category, SubCategory, Product data                          ║
+║      - Link embedded images by row index                                     ║
+║      - Build nested hierarchy structure                                      ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+║ DEPENDENCIES: openpyxl                                                        ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from pathlib import Path
 from pydantic import BaseModel, Field
 import openpyxl
@@ -85,7 +114,7 @@ def _normalize_header(h: str) -> str:
     return (h or "").strip().lower().replace(" ", "_").replace("-", "_")
 
 
-def _find_header_row(ws, max_rows: int = 20) -> tuple[int, dict]:
+def _find_header_row(ws, max_rows: int = 20) -> Tuple[int, Dict]:
     """
     Find the header row containing Category, Sub Category, SAP CODE.
     Returns (row_index, {normalized_name: column_index}).

@@ -1,4 +1,26 @@
 # app/app/services/storage.py
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                          STORAGE SERVICE (File System)                        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Manages document directories, assets, and template serialization.             ║
+║                                                                               ║
+║ FILE SYSTEM LAYOUT:                                                           ║
+║   app/data/                                                                   ║
+║   └── {doc_id}/                                                               ║
+│       ├── {doc_id}.pdf        (Original uploaded PDF)                         ║
+│       ├── template.json       (JSON representation of the canvas)             ║
+│       ├── bg/                 (Pre-rendered page backgrounds)                 ║
+│       │   └── page_0.png                                                      ║
+│       └── assets/             (Extracted image assets for overlays)           ║
+│           └── img_123.png                                                     ║
+║                                                                               ║
+║ MIGRATION: Handles moving data from legacy paths (app/app/data)               ║
+║ DUAL VERSION: Supports Pydantic v1 (FastAPI default) and v2 model methods.    ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
 import json
 import shutil
 import urllib.request
@@ -10,19 +32,19 @@ from uuid import uuid4
 from ..models.template import Template
 
 # ---------------- base paths ----------------
-# This file lives at: .../catalogue-poc/app/app/services/storage.py
-# Backend root is parents[2]
+# BACKEND_ROOT defaults to the "app" folder in the repo root
 BACKEND_ROOT = Path(__file__).resolve().parents[2]        # .../catalogue-poc/app
-DATA_DIR = BACKEND_ROOT / "data"                          # canonical data dir
-LEGACY_DATA_DIR = BACKEND_ROOT / "app" / "data"           # older builds used .../app/app/data
+DATA_DIR = BACKEND_ROOT / "data"                          # new canonical location
+LEGACY_DATA_DIR = BACKEND_ROOT / "app" / "data"           # older versions used this
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
-# ---------------- helpers: resolve / migrate doc folder ----------------
 def _resolve_doc_dir(doc_id: str, create: bool = True) -> Path:
     """
-    Prefer /app/data/<doc_id>. If a legacy folder exists under /app/app/data/<doc_id>,
-    migrate it to /app/data/<doc_id> on first access.
+    Locates the directory for a specific document.
+    1. If new path exists, return it.
+    2. If legacy path exists, physically move it to the new path and return it.
+    3. If neither exists and create=True, create the new path structure.
     """
     new_dir = DATA_DIR / doc_id
     legacy_dir = LEGACY_DATA_DIR / doc_id

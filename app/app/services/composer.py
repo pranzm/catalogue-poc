@@ -1,9 +1,41 @@
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                         PDF COMPOSER SERVICE                                  ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Generates final PDF files from editable Template models.                      ║
+║                                                                               ║
+║ KEY ALGORITHM:                                                                ║
+║   1. Create new blank PDF with PyMuPDF                                       ║
+║   2. For each page in template:                                              ║
+║      a) Insert background image (full page)                                  ║
+║      b) Sort items by layer (images first, then text)                        ║
+║      c) Draw images at their positions with rotation                         ║
+║      d) Two-pass text rendering:                                             ║
+║         - Pass A: Draw white "knockout" rectangles behind text               ║
+║         - Pass B: Draw actual text using fonts                               ║
+║   3. Return PDF as bytes                                                      ║
+║                                                                               ║
+║ FONT HANDLING:                                                                ║
+║   - Maps font families to PDF core 14 fonts (Helvetica, Times, Courier)      ║
+║   - Falls back to Unicode TTF font for non-Latin characters                  ║
+║   - Uses WinAnsi encoding as final fallback                                   ║
+║                                                                               ║
+║ WHY TWO-PASS TEXT?                                                           ║
+║   When using original PDF backgrounds (not clean PNGs), text from the        ║
+║   original PDF may show through. The knockout pass draws white rectangles    ║
+║   behind new text to ensure it's readable.                                   ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+║ DEPENDENCIES: PyMuPDF (fitz)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+
 import io
 import os
 import math
 from typing import Optional, Tuple
 
-import fitz  # PyMuPDF
+import fitz  # PyMuPDF - core PDF library
 from ..models.template import Template
 
 
