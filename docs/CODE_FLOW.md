@@ -32,11 +32,11 @@ flowchart TB
     end
     
     subgraph API["Backend API (FastAPI)"]
-        Upload[/api/upload]
-        Parse[/api/parse]
-        Export[/api/export]
-        Dataset[/api/dataset]
-        Catalogue[/api/catalogue]
+        Upload["/api/upload"]
+        Parse["/api/parse"]
+        Export["/api/export"]
+        Dataset["/api/dataset"]
+        Catalogue["/api/catalogue"]
     end
     
     subgraph Services["Business Logic Layer"]
