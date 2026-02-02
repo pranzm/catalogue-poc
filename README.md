@@ -20,6 +20,39 @@ Turn static catalogue PDFs into editable templates. The backend ingests a PDF, r
 ## Architecture & Deployment
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed system diagrams and **Google Cloud Deployment Plan**.
 
+---
+
+## 📚 Documentation Guide
+
+All project documentation is organized below by audience and purpose:
+
+### Business & Product Documentation
+
+| Document | Description |
+|----------|-------------|
+| [PRODUCT_PLAN.md](./PRODUCT_PLAN.md) | **Product vision, roadmap, and SaaS strategy.** Covers the business problem we solve, competitive analysis, pricing tiers, go-to-market strategy, and success metrics. Essential reading for stakeholders and investors. |
+| [RELEASE_NOTES.md](./RELEASE_NOTES.md) | **What's new in each release.** A changelog documenting new features, improvements, and bug fixes in the current v1.2 Beta version. Great for understanding recent product updates. |
+| [PROJECT_RESOURCE_PLAN.md](./PROJECT_RESOURCE_PLAN.md) | **Team and execution plan.** Outlines the lean 2-person team structure, AI-assisted development workflow, MVP roadmap (6-8 weeks), and cost estimates for shipping the product. |
+
+### Technical Documentation
+
+| Document | Description |
+|----------|-------------|
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | **System architecture and deployment guide.** Includes high-level diagrams, project structure, backend/frontend tech stacks, data flow diagrams, and Google Cloud deployment strategy (Cloud Run + Firebase). |
+| [docs/API_SPECIFICATION.md](./docs/API_SPECIFICATION.md) | **Complete API reference.** OpenAPI 3.0 documentation covering all endpoints: upload, parse, export, datasets, templates, and catalogue generation. Includes request/response examples and error codes. |
+| [docs/LLM_ROADMAP.md](./docs/LLM_ROADMAP.md) | **AI/LLM integration roadmap.** Vision for AI-powered features including document intelligence, smart field mapping, AI-generated layouts, and natural language editing. Compares Gemini, OpenAI, and local LLM options. |
+
+### Developer Getting Started
+
+| Document | Description |
+|----------|-------------|
+| [docs/DEVELOPER_ONBOARDING.md](./docs/DEVELOPER_ONBOARDING.md) | **Role-based onboarding guide.** Separate setup instructions for Backend Developers, Frontend Developers, and LLM Specialists. Includes first tasks, key files to understand, and troubleshooting tips. |
+| [docs/POSTMAN_INSTRUCTIONS.md](./docs/POSTMAN_INSTRUCTIONS.md) | **API testing guide.** How to import and use the included Postman collection to test the API endpoints with recommended workflows. |
+| [app/README.md](./app/README.md) | **Backend-specific setup.** Quick reference for running the FastAPI backend, environment variables, and key backend components. |
+| [web/README.md](./web/README.md) | **Frontend-specific setup.** Quick reference for running the React/Vite frontend, tech stack details, and key component files. |
+
+---
+
 ## Backend: setup & run
 ```sh
 cd app

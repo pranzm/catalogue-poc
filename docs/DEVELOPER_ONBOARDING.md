@@ -323,6 +323,7 @@ interface EditorState {
 | Architecture Diagram | `ARCHITECTURE.md` |
 | API Specification | `docs/API_SPECIFICATION.md` |
 | Product Vision | `PRODUCT_PLAN.md` |
+| Resource Plan | `PROJECT_RESOURCE_PLAN.md` |
 | LLM Roadmap | `docs/LLM_ROADMAP.md` |
 | Release Notes | `RELEASE_NOTES.md` |
 | Postman Collection | `docs/catalogue_api.postman_collection.json` |

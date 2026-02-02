@@ -77,10 +77,14 @@ catalogue-poc/
 │   │   │   ├── Inspector.tsx    # Property inspector panel
 │   │   │   ├── Toolbar.tsx      # Editor toolbar
 │   │   │   ├── DatasetSelector.tsx  # Dataset picker
-│   │   │   └── DatasetManager.tsx   # Dataset management
+│   │   │   ├── DatasetManager.tsx   # Dataset management
+│   │   │   ├── CatalogueGenerator.tsx # Excel-to-template wizard
+│   │   │   ├── WelcomeScreen.tsx  # Landing page
+│   │   │   └── HelpModal.tsx      # Help/documentation modal
 │   │   ├── api/                 # API client modules
 │   │   │   ├── templates.ts     # Template API
 │   │   │   ├── dataset.ts       # Dataset API
+│   │   │   ├── catalogue.ts     # Catalogue generation API
 │   │   │   └── export.ts        # Export API
 │   │   ├── store/               # Zustand state management
 │   │   └── index.css            # Global styles
@@ -159,6 +163,7 @@ flowchart TD
 | Component | Purpose |
 |-----------|---------|
 | [App.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/App.tsx) | Main container, routing, layout |
+| [WelcomeScreen.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/WelcomeScreen.tsx) | Premium landing page with feature highlights |
 | [PageCanvas.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/PageCanvas.tsx) | Konva-based canvas editor for page items |
 | [PageStrip.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/PageStrip.tsx) | Horizontal page thumbnail navigation |
 | [Inspector.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/Inspector.tsx) | Selected item property editor |
@@ -166,6 +171,7 @@ flowchart TD
 | [DatasetSelector.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/DatasetSelector.tsx) | Excel dataset selection UI |
 | [DatasetManager.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/DatasetManager.tsx) | Dataset upload & management |
 | [CatalogueGenerator.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/CatalogueGenerator.tsx) | Excel processing wizard, hierarchy preview, and template generation |
+| [HelpModal.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/HelpModal.tsx) | In-app documentation and help overlay |
 
 ---
 

@@ -39,6 +39,9 @@ FastAPI backend for the Catalogue Generator. Handles PDF parsing, Excel data ext
 - **`services/category_parser.py`**: Parses Excel Master Files to build category hierarchies.
 - **`services/page_templates.py`**: Generates layout templates (Landing, Listing, Detail page models).
 - **`services/composer.py`**: Composes final PDFs using the template model and assets.
+- **`services/db.py`**: SQLite database operations for templates and datasets.
+- **`services/storage.py`**: File system utilities for document data storage.
+- **`services/fields.py`**: Extracts and normalizes template field names.
 - **`routers/datasets.py`**: Handles Excel uploads, parsing, and template generation.
 
 ## API Endpoints

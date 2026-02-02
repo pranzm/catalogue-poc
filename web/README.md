@@ -32,9 +32,12 @@ React + TypeScript + Vite UI for editing catalogue PDFs. Upload a PDF, the backe
 ## Key files
 - `src/App.tsx` layout and upload/parse bootstrap.
 - `src/store/useEditor.ts` editor state (pages, selection, zoom, export selection).
+- `src/components/WelcomeScreen.tsx` premium landing page.
 - `src/components/Toolbar.tsx` zoom/nav/export controls.
 - `src/components/PageStrip.tsx` PDF thumbnails and page selection.
 - `src/components/PageCanvas.tsx` Konva stage for backgrounds and overlay items.
 - `src/components/Inspector.tsx` edits text sizing/contents and replaces images.
 - `src/components/CatalogueGenerator.tsx` wizard for parsing Excel and generating full templates.
+- `src/components/HelpModal.tsx` in-app documentation and help overlay.
 - `src/api/export.ts` triggers export and downloads the resulting PDF.
+- `src/api/catalogue.ts` API client for catalogue generation endpoints.
