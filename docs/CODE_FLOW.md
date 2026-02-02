@@ -308,12 +308,12 @@ def generate_catalogue_template(hierarchy):
 ```mermaid
 flowchart LR
     subgraph Store["useEditor.ts (Zustand)"]
-        pages[pages: PageModel[]]
-        currentPage[currentPage: number]
-        selection[selection: string | null]
-        zoom[zoom: number]
-        docId[docId: string]
-        datasetMeta[datasetMeta: {...}]
+        pages["pages: PageModel[]"]
+        currentPage["currentPage: number"]
+        selection["selection: string | null"]
+        zoom["zoom: number"]
+        docId["docId: string"]
+        datasetMeta["datasetMeta: {...}"]
     end
     
     subgraph Components
