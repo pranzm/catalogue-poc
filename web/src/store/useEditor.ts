@@ -97,9 +97,16 @@ export const useEditor = create<State>((set, _get) => ({
   selectAllPages: () => set((s) => ({ selectedPages: s.pages.map(p => p.pageIndex) })),
   clearSelectedPages: () => set({ selectedPages: [] }),
 
-  setDatasetMeta: (info) => set(() => {
+  setDatasetMeta: (info) => set((s) => {
     if (!info) return { datasetId: undefined, datasetName: undefined, datasetRows: undefined, datasetFields: undefined, useDataset: false }
-    return { datasetId: info.id, datasetName: info.name, datasetRows: info.rows, useDataset: !!info.id }
+    const sameDataset = !!info.id && info.id === s.datasetId
+    return {
+      datasetId: info.id,
+      datasetName: info.name,
+      datasetRows: info.rows,
+      // Dataset-backed export is explicit. Keep prior choice only when refreshing the same dataset.
+      useDataset: sameDataset ? s.useDataset : false,
+    }
   }),
   setDatasetFields: (fields) => set(() => ({ datasetFields: fields })),
   setUseDataset: (use) => set((s) => ({ useDataset: s.datasetId ? use : false })),

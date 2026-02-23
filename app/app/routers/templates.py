@@ -35,9 +35,39 @@ def _starter_template() -> Template:
   })
 
 
+def _modern_template() -> Template:
+  """
+  Built-in modern template mirroring the frontend's local modern layout.
+  """
+  items = [
+    {"id": "Category", "type": "text", "x": 60, "y": 20, "w": 680, "h": 30, "content": "CATEGORY", "fontFamily": "Helvetica-Bold", "fontSize": 14, "color": "#94a3b8"},
+    {"id": "Product Type", "type": "text", "x": 60, "y": 80, "w": 680, "h": 70, "content": "PRODUCT NAME", "fontFamily": "Helvetica-Bold", "fontSize": 48, "color": "#ffffff"},
+    {"id": "Description", "type": "text", "x": 60, "y": 160, "w": 680, "h": 40, "content": "Product description here", "fontSize": 20, "color": "#94a3b8"},
+    {"id": "embedded_image", "type": "image", "x": 100, "y": 240, "w": 600, "h": 400, "assetId": None},
+    {"id": "Range", "type": "text", "x": 60, "y": 680, "w": 300, "h": 50, "content": "Category / Range", "fontSize": 16, "color": "#334155"},
+    {"id": "SAP CODE", "type": "text", "x": 400, "y": 680, "w": 340, "h": 40, "content": "SKU: SAP-CODE", "fontSize": 14, "color": "#475569"},
+    {"id": "Final Code", "type": "text", "x": 400, "y": 720, "w": 340, "h": 40, "content": "Code: FINAL-CODE", "fontSize": 14, "color": "#475569"},
+    {"id": "MRP ROI", "type": "text", "x": 60, "y": 820, "w": 200, "h": 60, "content": "₹0.00", "fontSize": 36, "fontFamily": "Helvetica-Bold", "color": "#0f172a"},
+    {"id": "MRP SOUTH", "type": "text", "x": 280, "y": 840, "w": 200, "h": 30, "content": "South: ₹0.00", "fontSize": 14, "color": "#64748b"},
+  ]
+  return Template.model_validate({
+    "docId": "modern",
+    "pages": [{
+      "pageIndex": 0,
+      "width": 800,
+      "height": 1100,
+      "bg": None,
+      "items": items,
+    }]
+  })
+
+
 @router.get("/templates")
 async def list_all_templates():
-    templates = [{"docId": "starter", "name": "Starter template", "updatedAt": 0.0}] + list_templates()
+    templates = [
+        {"docId": "starter", "name": "Starter template", "updatedAt": 0.0},
+        {"docId": "modern", "name": "Modern template", "updatedAt": 0.0},
+    ] + list_templates()
     return {"templates": templates}
 
 
@@ -46,6 +76,9 @@ async def get_template_record(doc_id: str):
     if doc_id == "starter":
         tpl = _starter_template()
         return {"docId": "starter", "template": tpl.model_dump()}
+    if doc_id == "modern":
+        tpl = _modern_template()
+        return {"docId": "modern", "template": tpl.model_dump()}
     rec = load_template_record(doc_id)
     if rec:
         return rec
@@ -62,6 +95,8 @@ async def apply_dataset_row(doc_id: str, datasetId: int = Body(...), rowIndex: i
     """
     if doc_id == "starter":
         tpl = _starter_template()
+    elif doc_id == "modern":
+        tpl = _modern_template()
     else:
         tpl = load_template(doc_id)
     ds = get_dataset(int(datasetId))
@@ -87,6 +122,8 @@ async def apply_all_rows(doc_id: str, datasetId: int = Body(...), rowIndexes: Op
     print(f"[apply-all] doc={doc_id} dataset={datasetId} starting")
     if doc_id == "starter":
         tpl = _starter_template()
+    elif doc_id == "modern":
+        tpl = _modern_template()
     else:
         tpl = load_template(doc_id)
     ds = get_dataset(int(datasetId))

@@ -46,9 +46,9 @@ export default function Toolbar() {
         <div style={{ width: 1, height: 24, background: '#e6e7eb' }} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', borderRadius: 999, border: '1px solid #e6e7eb', background: '#f8fafc' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }} title="When enabled, export rebuilds pages from the linked dataset. Leave off to export exactly what you edited.">
             <input type="checkbox" disabled={!datasetId} checked={!!datasetId && useDataset} onChange={(e) => setUseDataset(e.target.checked)} />
-            <span>Use dataset</span>
+            <span>Rebuild from dataset</span>
           </label>
           <div style={{ fontSize: 12, color: '#64748b' }}>
             {datasetId ? (datasetName || `Dataset #${datasetId}`) : 'No dataset'}

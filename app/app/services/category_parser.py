@@ -39,6 +39,8 @@ from pydantic import BaseModel, Field
 import openpyxl
 from openpyxl.drawing.image import Image
 import uuid
+import urllib.request
+from urllib.parse import urlparse
 
 
 class ProductData(BaseModel):
@@ -114,6 +116,14 @@ def _normalize_header(h: str) -> str:
     return (h or "").strip().lower().replace(" ", "_").replace("-", "_")
 
 
+def _first_col(col_map: Dict[str, int], *keys: str) -> Optional[int]:
+    for k in keys:
+        nk = _normalize_header(k)
+        if nk in col_map:
+            return col_map[nk]
+    return None
+
+
 def _find_header_row(ws, max_rows: int = 20) -> Tuple[int, Dict]:
     """
     Find the header row containing Category, Sub Category, SAP CODE.
@@ -123,8 +133,10 @@ def _find_header_row(ws, max_rows: int = 20) -> Tuple[int, Dict]:
         row = [cell.value for cell in ws[row_idx]]
         normalized = [_normalize_header(str(v)) if v else "" for v in row]
         
-        # Check for required columns
-        if "category" in normalized and "sub_category" in normalized:
+        has_category = "category" in normalized
+        has_subcategory = any(k in normalized for k in ("sub_category", "subcategory", "sub_categories", "sub_category_name"))
+        # Check for required columns (more permissive for real-world sheets)
+        if has_category and has_subcategory:
             col_map = {}
             for col_idx, header in enumerate(row):
                 if header:
@@ -206,6 +218,27 @@ def _extract_images(ws, asset_dir: Path) -> Dict[int, str]:
     return image_map
 
 
+def _download_image_to_assets(url: str, asset_dir: Path) -> Optional[str]:
+    """
+    Download a remote image to the assets directory and return `assets/<file>`.
+    """
+    if not url:
+        return None
+    u = str(url).strip()
+    if not (u.startswith("http://") or u.startswith("https://")):
+        return None
+    try:
+        parsed = urlparse(u)
+        suffix = Path(parsed.path).suffix or ".png"
+        out_name = f"img_{uuid.uuid4().hex[:8]}{suffix}"
+        out_path = asset_dir / out_name
+        with urllib.request.urlopen(u, timeout=12) as resp:
+            out_path.write_bytes(resp.read())
+        return f"assets/{out_name}"
+    except Exception:
+        return None
+
+
 def parse_excel_hierarchy(
     file_path: str,
     sheet_name: str = "Master",
@@ -254,6 +287,7 @@ def parse_excel_hierarchy(
     categories: Dict[str, Category] = {}
     # Extract images if asset_dir is provided
     row_images = {}
+    assets_path: Optional[Path] = None
     if asset_dir:
         assets_path = Path(asset_dir)
         assets_path.mkdir(parents=True, exist_ok=True)
@@ -272,8 +306,10 @@ def parse_excel_hierarchy(
         current_row_idx += 1
         
         # Get category and subcategory
-        cat_idx = col_map.get("category", 0)
-        subcat_idx = col_map.get("sub_category", 1)
+        cat_idx = _first_col(col_map, "category")
+        subcat_idx = _first_col(col_map, "sub_category", "subcategory", "sub_categories", "sub_category_name")
+        if cat_idx is None or subcat_idx is None:
+            continue
         
         cat_name = str(row[cat_idx]).strip() if row[cat_idx] else None
         subcat_name = str(row[subcat_idx]).strip() if row[subcat_idx] else None
@@ -288,15 +324,40 @@ def parse_excel_hierarchy(
                 key = _normalize_header(headers[i])
                 row_data[key] = val
         
-        # Get SAP CODE - skip if missing
-        sap_code = row_data.get("sap_code")
+        # Get product code (SAP preferred) - skip if missing
+        sap_code = (
+            row_data.get("sap_code")
+            or row_data.get("final_code")
+            or row_data.get("master_code")
+            or row_data.get("code")
+        )
         if not sap_code:
             continue
+
+        # Resolve image source (embedded first, then URL/file columns)
+        raw_image_val = (
+            row_data.get("final_image_high_res_link")
+            or row_data.get("image_in_catalogue")
+            or row_data.get("catalogue_location")
+            or row_data.get("image")
+        )
+        image_link = row_images.get(row_0_based)
+        if not image_link and raw_image_val:
+            raw_image_str = str(raw_image_val).strip()
+            if raw_image_str:
+                if assets_path and (raw_image_str.startswith("http://") or raw_image_str.startswith("https://")):
+                    image_link = _download_image_to_assets(raw_image_str, assets_path) or raw_image_str
+                else:
+                    image_link = raw_image_str
         
         # Extract product data
         product = ProductData(
             sap_code=str(sap_code),
-            product_type=str(row_data.get("product_type", "")) or str(row_data.get("name", "")),
+            product_type=(
+                str(row_data.get("product_type", ""))
+                or str(row_data.get("product", ""))
+                or str(row_data.get("name", ""))
+            ),
             description=str(row_data.get("description", "")) or "",
             range_name=str(row_data.get("range", "")) if row_data.get("range") else None,
             mrp_roi=_parse_float(row_data.get("mrp_roi")),
@@ -305,7 +366,7 @@ def parse_excel_hierarchy(
             length=_parse_float(row_data.get("length")),
             width=_parse_float(row_data.get("width")),
             height=_parse_float(row_data.get("height")),
-            image_link=row_images.get(row_0_based) or (str(row_data.get("final_image_high_res_link", "")) if row_data.get("final_image_high_res_link") else None),
+            image_link=image_link,
             technical_drawing=str(row_data.get("technical_drawing_link", "")) if row_data.get("technical_drawing_link") else None,
             features=_extract_features(row_data),
             raw_data=row_data,

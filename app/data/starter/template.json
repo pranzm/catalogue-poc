@@ -12,11 +12,11 @@
           "type": "text",
           "x": 40.0,
           "y": 40.0,
-          "w": 500.0,
-          "h": 60.0,
+          "w": 600.8219980475105,
+          "h": 59.99999999999989,
           "rotation": 0.0,
           "layer": 0,
-          "content": "Wall Hung Closet -PRANJAL",
+          "content": "Pranjal - Quattro Vortex Silent Flush WH -Matt Blk",
           "fontFamily": "Helvetica-Bold",
           "fontSize": 32.0,
           "color": "#111111",
@@ -50,7 +50,7 @@
           "fontFamily": null,
           "fontSize": null,
           "color": "#111111",
-          "assetId": "assets/image1_18.png"
+          "assetId": "assets/image1_26.png"
         },
         {
           "id": "desc_0",
@@ -140,7 +140,7 @@
           "fontFamily": null,
           "fontSize": null,
           "color": "#111111",
-          "assetId": "assets/image1_16.png"
+          "assetId": "assets/image1_24.png"
         },
         {
           "id": "desc_1",
@@ -230,7 +230,7 @@
           "fontFamily": null,
           "fontSize": null,
           "color": "#111111",
-          "assetId": "assets/image1_19.png"
+          "assetId": "assets/image1_27.png"
         },
         {
           "id": "desc_2",
@@ -320,7 +320,7 @@
           "fontFamily": null,
           "fontSize": null,
           "color": "#111111",
-          "assetId": "assets/image1_17.png"
+          "assetId": "assets/image1_25.png"
         },
         {
           "id": "desc_3",

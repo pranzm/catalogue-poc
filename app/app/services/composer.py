@@ -10,6 +10,7 @@ Builds final PDFs from Template pages using reportlab:
 import io
 import math
 import os
+import re
 from typing import Optional, Tuple
 
 import pypdfium2 as pdfium
@@ -248,6 +249,7 @@ def _draw_text_item(
     page_h: float,
     x: float,
     y: float,
+    w: float,
     h: float,
     content: str,
     font_name: str,
@@ -255,23 +257,92 @@ def _draw_text_item(
     color: Tuple[float, float, float],
     rotation: float,
 ) -> None:
-    lines = content.splitlines() or [content]
+    def _string_width(txt: str, name: str, size: float) -> float:
+        try:
+            return float(pdfmetrics.stringWidth(txt, name, size))
+        except Exception:
+            try:
+                return float(pdfmetrics.stringWidth(txt, "Helvetica", size))
+            except Exception:
+                # Last resort heuristic keeps export resilient even if font metrics fail.
+                return float(len(txt)) * max(size * 0.55, 1.0)
+
+    def _split_long_token(token: str, max_width: float, name: str, size: float) -> list[str]:
+        if not token:
+            return [""]
+        if max_width <= 1:
+            return [token]
+        parts: list[str] = []
+        cur = ""
+        for ch in token:
+            cand = cur + ch
+            if cur and _string_width(cand, name, size) > max_width:
+                parts.append(cur)
+                cur = ch
+            else:
+                cur = cand
+        if cur:
+            parts.append(cur)
+        return parts or [token]
+
+    def _wrap_text(text: str, max_width: float, name: str, size: float) -> list[str]:
+        wrapped: list[str] = []
+        raw_lines = text.splitlines() or [text]
+        for raw in raw_lines:
+            line = raw.strip()
+            if not line:
+                wrapped.append("")
+                continue
+            words = re.split(r"\s+", line)
+            cur = ""
+            for word in words:
+                if not word:
+                    continue
+                if _string_width(word, name, size) > max_width:
+                    # Flush current line before chunking overlong word.
+                    if cur:
+                        wrapped.append(cur)
+                        cur = ""
+                    wrapped.extend(_split_long_token(word, max_width, name, size))
+                    continue
+
+                cand = word if not cur else f"{cur} {word}"
+                if not cur or _string_width(cand, name, size) <= max_width:
+                    cur = cand
+                else:
+                    wrapped.append(cur)
+                    cur = word
+            if cur or not words:
+                wrapped.append(cur)
+        return wrapped or [text]
+
     c.setFillColorRGB(color[0], color[1], color[2])
 
     try:
         c.setFont(font_name, font_size)
+        effective_font = font_name
     except Exception:
         c.setFont("Helvetica", font_size)
+        effective_font = "Helvetica"
 
     line_height = max(font_size * 1.2, 1.0)
+    max_width = max(w, 1.0)
+    lines = _wrap_text(content, max_width, effective_font, font_size)
     start_baseline = page_h - y - min(h, font_size * 0.9)
+    y_bl = page_h - y - h
 
     if abs(rotation) < 0.01:
+        # Match editor behavior more closely: constrain drawing to the text box.
+        path = c.beginPath()
+        path.rect(x, y_bl, max(w, 0.5), max(h, 0.5))
+        c.saveState()
+        c.clipPath(path, stroke=0, fill=0)
         for i, line in enumerate(lines):
             yy = start_baseline - (i * line_height)
-            if yy < 0:
+            if yy < (y_bl - line_height):
                 break
             c.drawString(x, yy, line)
+        c.restoreState()
         return
 
     c.saveState()
@@ -420,6 +491,7 @@ def compose_pdf(tpl: Template, doc_dir: str) -> bytes:
                 page_h,
                 rect[0],
                 rect[1],
+                rect[2],
                 rect[3],
                 text_value,
                 font_name,

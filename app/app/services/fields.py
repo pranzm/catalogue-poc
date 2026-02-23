@@ -39,10 +39,13 @@ def _apply_row_to_text_items(items: Iterable[Dict], row: Dict[str, str]) -> Tupl
         if it.get("type") != "text":
             out.append(it)
             continue
-        key = _normalize(str(it.get("content", "")) or str(it.get("id", "")))
         replacement = None
+        id_key = _normalize(str(it.get("id", "")))
+        content_key = _normalize(str(it.get("content", "")))
         for col, val in row.items():
-            if key and key == _normalize(col):
+            col_key = _normalize(col)
+            # Prefer stable item IDs for mapping (important for built-in starter/modern templates).
+            if (id_key and id_key == col_key) or (content_key and content_key == col_key):
                 replacement = "" if val is None else str(val)
                 break
         if replacement is not None:
@@ -62,6 +65,72 @@ def _pick(row_norm: Dict[str, str], *keys: str) -> Optional[str]:
             v = row_norm.get(nk)
             return "" if v is None else str(v)
     return None
+
+
+def _apply_image_mappings(
+    items: Iterable[Dict],
+    row: Dict[str, str],
+    row_norm: Dict[str, str],
+    download_asset: Optional[callable] = None,
+    image_field: Optional[str] = None,
+) -> List[Dict]:
+    """
+    Fill image items from common image columns (or a user-selected image column).
+    This is applied regardless of whether text fields matched.
+    """
+    out: List[Dict] = []
+    for it in items:
+        if it.get("type") != "image":
+            out.append(it)
+            continue
+
+        updated = dict(it)
+        val = None
+
+        # 0) Explicit user choice wins
+        if image_field:
+            val = row.get(image_field)
+            if not val:
+                val = row_norm.get(_normalize(image_field))
+
+        # 1) Item-id keyed match (e.g. embedded_image, photo, image, etc.)
+        if not val:
+            key = _normalize(str(it.get("id", "")))
+            if key:
+                val = _pick(row_norm, key)
+
+        # 2) Common embedded image field produced by Excel parser
+        if not val:
+            val = row.get("embedded_image") or row_norm.get("embedded_image")
+
+        # 3) Common URL/image columns in customer sheets
+        if not val:
+            val = _pick(
+                row_norm,
+                "image in catalogue",
+                "image_in_catalogue",
+                "catalogue_location",
+                "final_image_high_res_link",
+                "image",
+                "image url",
+                "image_url",
+                "photo",
+                "product_image",
+                "picture",
+            )
+
+        if val:
+            sval = str(val)
+            if sval.startswith("assets/") or ("/" not in sval and "." in sval):
+                updated["assetId"] = sval
+            elif download_asset and (sval.startswith("http://") or sval.startswith("https://")):
+                asset_rel = download_asset(sval)
+                if asset_rel:
+                    updated["assetId"] = asset_rel
+
+        out.append(updated)
+
+    return out
 
 
 def apply_row_to_template(
@@ -120,7 +189,7 @@ def apply_row_to_template(
                     updated["content"] = starter_content[it["id"]]
                     mapped.append(updated)
                     replaced += 1
-                elif it.get("type") == "image" and it.get("id") == "image":
+                elif it.get("type") == "image" and it.get("id") in ("image", "embedded_image"):
                     updated = dict(it)
                     # embedded image already present
                     emb = row.get("embedded_image")
@@ -157,34 +226,11 @@ def apply_row_to_template(
                         continue
                     except StopIteration:
                         pass
-                # Generic image mapping
-                elif it.get("type") == "image":
-                    updated = dict(it)
-                    # 1. Check direct key match (e.g. item id "photo" matches column "photo")
-                    key = _normalize(str(it.get("id", "")))
-                    val = _pick(row_norm, key)
-                    
-                    # 2. Check for embedded image if no direct match or if match is empty
-                    if not val:
-                        val = row.get("embedded_image")
-
-                    # 3. Check for obvious column names if still empty
-                    if not val:
-                        val = _pick(row_norm, "image", "photo", "product_image", "picture")
-
-                    if val:
-                        # If value looks like an asset path or simple filename, use it
-                        if str(val).startswith("assets/") or ("/" not in str(val) and "." in str(val)):
-                            updated["assetId"] = str(val)
-                        elif download_asset and str(val).startswith("http"):
-                             asset_rel = download_asset(str(val))
-                             if asset_rel:
-                                 updated["assetId"] = asset_rel
-                    items_filled.append(updated)
-                    continue
-
                 items_filled.append(it)
             items = items_filled
+
+        # Always apply generic image mapping (modern flow was skipping images when text fields matched).
+        items = _apply_image_mappings(items, row, row_norm, download_asset=download_asset, image_field=image_field)
 
         pages.append({**p, "items": items})
     data["pages"] = pages
@@ -229,7 +275,7 @@ def build_template_for_rows(
             page_items: List[Dict[str, Any]] = []
 
             for idx, row in enumerate(chunk):
-                filled = apply_row_to_template(tpl, row, doc_id, download_asset)
+                filled = apply_row_to_template(tpl, row, doc_id, download_asset, image_field)
                 if not filled.pages:
                     continue
                 # take first page items
