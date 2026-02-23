@@ -12,7 +12,7 @@
 | Metric | Current State |
 |--------|---------------|
 | **Stage** | Beta (v1.2) |
-| **Core Tech** | React + FastAPI + PyMuPDF |
+| **Core Tech** | React + FastAPI + pdfplumber/pypdfium2/reportlab |
 | **Differentiation** | Excel-to-Catalogue automation with visual editing |
 | **Target Market** | B2B Manufacturing, Wholesale, Retail |
 

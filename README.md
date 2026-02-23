@@ -17,7 +17,7 @@ Turn static catalogue PDFs into editable templates. The backend ingests a PDF, r
 ## Prerequisites
 - Python 3.10+ with `pip`.
 - Node.js 18+ and npm.
-- macOS/Linux (PyMuPDF and font paths assume a Unix-like environment).
+- macOS/Linux (font paths assume a Unix-like environment).
 
 ## Architecture & Deployment
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed system diagrams and **Google Cloud Deployment Plan**.
@@ -117,85 +117,15 @@ The dev server proxies `/api` and `/data` to `http://localhost:8000`; keep the b
 - SQLite cleanup: delete `app/catalogue.db` to wipe stored templates/datasets.
 - CORS: already open to `*` in `app/main.py`; the Vite dev proxy handles local dev.
 
-## Software Licenses & Cost Analysis
+## Software Licenses (Current Stack)
 
-All dependencies used in this project are **open-source**. However, one library has **copyleft licensing** that requires attention for commercial use.
+The backend now uses permissive-licensed PDF libraries:
 
-### Backend Dependencies (Python)
+- `pdfplumber` (MIT) for text/image box extraction
+- `pypdfium2` (BSD-3-Clause) for page rasterization
+- `reportlab` (BSD-3-Clause) for PDF composition
 
-| Package | Version | License | Cost | Notes |
-|---------|---------|---------|------|-------|
-| FastAPI | 0.111.0 | MIT | Free | |
-| Uvicorn | 0.30.0 | BSD-3-Clause | Free | |
-| Pydantic | 2.7.4 | MIT | Free | |
-| python-multipart | 0.0.9 | Apache-2.0 | Free | |
-| **PyMuPDF** | 1.24.5 | **AGPL-3.0** | ⚠️ See below | Copyleft license |
-| Pillow | 10.3.0 | HPND | Free | Permissive |
-| openpyxl | 3.1.5 | MIT | Free | |
-
-### Frontend Dependencies (Node.js)
-
-| Package | Version | License | Cost |
-|---------|---------|---------|------|
-| React | 19.1.1 | MIT | Free |
-| React-DOM | 19.1.1 | MIT | Free |
-| Axios | 1.11.0 | MIT | Free |
-| Konva | 9.3.22 | MIT | Free |
-| pdfjs-dist | 5.4.149 | Apache-2.0 | Free |
-| react-dropzone | 14.3.8 | MIT | Free |
-| react-konva | 19.0.7 | MIT | Free |
-| Zustand | 5.0.8 | MIT | Free |
-| Vite | 7.1.2 | MIT | Free |
-| TypeScript | 5.8.3 | Apache-2.0 | Free |
-
-### ⚠️ PyMuPDF (AGPL-3.0) License Notice
-
-**PyMuPDF** is the PDF parsing/rendering engine and is licensed under **AGPL-3.0**. This means:
-
-1. **For internal/personal use**: No cost, fully open-source.
-2. **For SaaS/commercial distribution**: If you deploy this as a networked service (SaaS), AGPL requires you to **open-source your entire application** OR purchase a commercial license.
-
-**Commercial License Options (Artifex Software):**
-- Per-developer seat: ~$950/year
-- Enterprise/Unlimited: Custom pricing
-- More info: [https://pymupdf.io/pricing](https://pymupdf.io/pricing)
-
-**Free-Licensed Alternatives to PyMuPDF:**
-
-| Library | License | Parsing | Rendering | Text Extract | Image Extract | PDF Creation | Trade-off |
-|---------|---------|---------|-----------|--------------|---------------|--------------|-----------|
-| **pypdf** | BSD-3 | ✅ | ❌ | ✅ | ✅ | ✅ | No page-to-image rendering |
-| **pdfplumber** | MIT | ✅ | ❌ | ✅ | ✅ | ❌ | Read-only, great for tables |
-| **reportlab** | BSD | ❌ | N/A | N/A | N/A | ✅ | Creation only, not parsing |
-| **pikepdf** | MPL-2.0 | ✅ | ❌ | ⚠️ | ✅ | ✅ | Low-level, needs more code |
-| **pdf2image** | MIT | ❌ | ✅* | ❌ | ❌ | ❌ | Requires Poppler (GPL) |
-| **WeasyPrint** | BSD-3 | ❌ | N/A | N/A | N/A | ✅ | HTML→PDF only |
-
-*\*pdf2image uses Poppler (GPL) as a system dependency for rendering.*
-
-**Recommended Migration Path (if avoiding AGPL):**
-1. **For PDF Parsing (text/images):** Replace with `pypdf` + `pdfplumber`
-2. **For PDF Rendering (backgrounds):** Use `pdf2image` (Poppler is GPL, not AGPL—less restrictive)
-3. **For PDF Creation:** Continue using `reportlab` (BSD, free)
-
-**Example Hybrid Stack (100% permissive for your code):**
-```
-pypdf        → Read PDF structure, extract images
-pdfplumber   → Extract text with positions
-pdf2image    → Render pages to PNG (Poppler is a system binary, not linked)
-reportlab    → Generate new PDFs
-```
-
-> **Note:** The `pdf2image` + Poppler approach is commonly used in commercial products because Poppler runs as a separate process (system utility), which many legal interpretations consider outside the scope of GPL's linking requirements.
-
-### Summary
-
-| Component | Total Cost |
-|-----------|------------|
-| All Frontend Deps | **$0** |
-| Backend (excl. PyMuPDF) | **$0** |
-| PyMuPDF (Internal Use) | **$0** |
-| PyMuPDF (Commercial SaaS) | **~$950/year** per developer |
+This removes the PyMuPDF AGPL dependency from runtime code and `app/requirements.txt`.
 
 ---
 

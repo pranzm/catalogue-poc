@@ -1,0 +1,56 @@
+package	version	license
+annotated-types	0.7.0	License :: OSI Approved :: MIT License
+anyio	4.11.0	UNKNOWN
+certifi	2025.11.12	MPL-2.0
+cffi	2.0.0	UNKNOWN
+charset-normalizer	3.4.4	MIT
+click	8.1.8	License :: OSI Approved :: BSD License
+cryptography	46.0.5	UNKNOWN
+dnspython	2.7.0	ISC
+email-validator	2.3.0	Unlicense
+et_xmlfile	2.0.0	MIT
+exceptiongroup	1.3.0	License :: OSI Approved :: MIT License
+fastapi	0.111.0	License :: OSI Approved :: MIT License
+fastapi-cli	0.0.16	UNKNOWN
+h11	0.16.0	MIT
+httpcore	1.0.9	License :: OSI Approved :: BSD License
+httptools	0.7.1	UNKNOWN
+httpx	0.28.1	BSD-3-Clause
+idna	3.11	UNKNOWN
+Jinja2	3.1.6	License :: OSI Approved :: BSD License
+markdown-it-py	3.0.0	License :: OSI Approved :: MIT License
+MarkupSafe	3.0.3	UNKNOWN
+mdurl	0.1.2	License :: OSI Approved :: MIT License
+openpyxl	3.1.5	MIT
+orjson	3.11.4	License :: OSI Approved :: Apache Software License; License :: OSI Approved :: MIT License
+packaging	25.0	License :: OSI Approved :: Apache Software License; License :: OSI Approved :: BSD License
+pdfminer.six	20251107	UNKNOWN
+pdfplumber	0.11.8	License :: OSI Approved :: MIT License
+pillow	10.3.0	HPND
+pip	25.3	UNKNOWN
+pycparser	2.23	BSD-3-Clause
+pydantic	2.7.4	License :: OSI Approved :: MIT License
+pydantic_core	2.18.4	MIT
+Pygments	2.19.2	BSD-2-Clause
+PyMuPDF	1.24.5	GNU AFFERO GPL 3.0
+PyMuPDFb	1.24.3	GNU AFFERO GPL 3.0
+pypdfium2	4.30.0	(Apache-2.0 OR BSD-3-Clause) AND LicenseRef-PdfiumThirdParty
+python-dotenv	1.2.1	UNKNOWN
+python-multipart	0.0.9	License :: OSI Approved :: Apache Software License
+PyYAML	6.0.3	MIT
+reportlab	4.4.10	BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.
+rich	14.2.0	MIT
+rich-toolkit	0.15.1	License :: OSI Approved :: MIT License
+setuptools	80.9.0	UNKNOWN
+shellingham	1.5.4	ISC License
+sniffio	1.3.1	MIT OR Apache-2.0
+starlette	0.37.2	License :: OSI Approved :: BSD License
+tomli	2.3.0	UNKNOWN
+typer	0.20.0	License :: OSI Approved :: MIT License
+typing_extensions	4.15.0	UNKNOWN
+ujson	5.11.0	UNKNOWN
+uvicorn	0.30.0	License :: OSI Approved :: BSD License
+uvloop	0.22.1	MIT License
+watchfiles	1.1.1	MIT
+websockets	15.0.1	BSD-3-Clause
+wheel	0.45.1	License :: OSI Approved :: MIT License

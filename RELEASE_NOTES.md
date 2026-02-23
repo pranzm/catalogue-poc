@@ -1,4 +1,29 @@
 # Release Notes - Catalogue Studio v1.2 Beta
+
+## Draft Release Notes (Internal) - February 22, 2026
+**Status:** Draft (working-tree summary; no commits dated 2026-02-22 were found)
+
+### Highlights
+* Completed a license audit of the current frontend lockfile and backend local virtualenv.
+* Backend PDF pipeline/docs are aligned to the new permissive stack: `pdfplumber` + `pypdfium2` + `reportlab` (replacing prior PyMuPDF references).
+
+### What Changed Today (Working Tree)
+* **Backend dependency update**: `app/requirements.txt` now uses `pdfplumber`, `pypdfium2`, and `reportlab` instead of `pymupdf`.
+* **Parser/Composer refactor**: `app/app/services/parser.py` and `app/app/services/composer.py` reflect the new parsing/rendering/composition implementation.
+* **Documentation refresh**: Updated `README.md`, `app/README.md`, `web/README.md`, `ARCHITECTURE.md`, `PRODUCT_PLAN.md`, `docs/CODE_FLOW.md`, and `docs/DEVELOPER_ONBOARDING.md` to remove PyMuPDF-specific guidance.
+* **License documentation added**: Added `docs/LICENSE_AUDIT_2026-02-22.md` and raw inventory exports in `docs/licenses/`.
+
+### License Audit Summary
+* **Frontend (`web/package-lock.json`)**: `283` packages scanned; primarily `MIT` (`245`), with `Apache-2.0`, `ISC`, and BSD variants.
+* **Backend (`app/.venv`)**: `55` installed packages scanned; direct runtime requirements are permissive/mixed permissive.
+* **Important note**: The local `.venv` still contains stale `PyMuPDF` / `PyMuPDFb` (`AGPL-3.0`) packages, but they are no longer declared in `app/requirements.txt` and are not referenced in app code.
+
+### Release Readiness Follow-up
+* Rebuild `app/.venv` from `app/requirements.txt` before packaging to remove stale AGPL packages from the local environment.
+* Add a root `LICENSE` file and bundle font/dependency notices for redistribution.
+
+---
+
 **Release Date:** February 1, 2026
 
 ## 🚀 Highlights

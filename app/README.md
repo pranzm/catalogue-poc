@@ -35,7 +35,7 @@ FastAPI backend for the Catalogue Generator. Handles PDF parsing, Excel data ext
 ## Key Components
 
 - **`main.py`**: App entry point and router inclusion.
-- **`services/parser.py`**: Extracts text and images from uploaded PDFs (PyMuPDF).
+- **`services/parser.py`**: Extracts text and images from uploaded PDFs (`pdfplumber` + `pypdfium2`).
 - **`services/category_parser.py`**: Parses Excel Master Files to build category hierarchies.
 - **`services/page_templates.py`**: Generates layout templates (Landing, Listing, Detail page models).
 - **`services/composer.py`**: Composes final PDFs using the template model and assets.

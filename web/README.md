@@ -23,7 +23,7 @@ React + TypeScript + Vite UI for editing catalogue PDFs. Upload a PDF, the backe
 - HTTP: axios.
 - Uploads: react-dropzone (installed; not heavily used in UI).
 - Build/tooling: ESLint 9, TypeScript 5, @vitejs/plugin-react.
-- Backend deps (in `app/requirements.txt`): fastapi, uvicorn, pydantic, python-multipart, pymupdf, Pillow.
+- Backend deps (in `app/requirements.txt`): fastapi, uvicorn, pydantic, python-multipart, pdfplumber, pypdfium2, reportlab, Pillow.
 
 ## Running locally
 1) Backend (`app/`): `pip install -r requirements.txt && ./run.sh` (starts FastAPI on port 8000 by default).

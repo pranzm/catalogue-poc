@@ -104,7 +104,7 @@ catalogue-poc/
 | Component | Technology |
 |-----------|------------|
 | Framework | FastAPI |
-| PDF Processing | PyMuPDF (fitz) |
+| PDF Processing | pdfplumber + pypdfium2 + reportlab |
 | Database | SQLite |
 | Image Processing | PIL/Pillow |
 | Excel Parsing | openpyxl |
@@ -347,7 +347,7 @@ sequenceDiagram
 
 ### Preparation Checklist
 1.  **Container**
-    - Create `app/Dockerfile` (Python base, install system deps like `poppler-utils` for PyMuPDF if needed).
+    - Create `app/Dockerfile` (Python base, install app requirements from `requirements.txt`).
     - Ensure `requirements.txt` is complete.
 2.  **Storage**
     - Create a GCS bucket (e.g., `gs://myapp-data`).
