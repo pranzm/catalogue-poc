@@ -16,7 +16,7 @@ Raw inventories generated for this audit:
 
 - No top-level repository license file (`LICENSE*`) was found in the project root.
 - Frontend lockfile packages scanned: `283`
-- Backend local venv packages scanned: `55`
+- Backend local venv packages scanned: `53`
 - Backend runtime requirements (direct) are now permissive / weak-copyleft friendly (`MIT`, `BSD`, `Apache-2.0`, `HPND`, and `pypdfium2` mixed permissive terms).
 
 ## Frontend (Lockfile) License Distribution
@@ -45,7 +45,6 @@ Source: installed package metadata from `app/.venv`
 - `MIT`: 8
 - `License :: OSI Approved :: BSD License`: 5
 - `BSD-3-Clause`: 3
-- `GNU AFFERO GPL 3.0`: 2
 - plus other single-entry permissive/mixed licenses (see TSV)
 
 Important scope note:
@@ -69,11 +68,11 @@ Resolved against installed metadata in `app/.venv`:
 
 ## Findings / Risks
 
-1. Local `.venv` still contains `PyMuPDF` and `PyMuPDFb` (`GNU AFFERO GPL 3.0`)
+1. Local `.venv` stale AGPL PDF packages were removed and inventory was regenerated
 
-- They were found in `app/.venv` but are not declared in current `app/requirements.txt`.
-- Code search found no `PyMuPDF`/`fitz` usage in `app/app/` sources.
-- Likely cause: stale packages from an older environment before the PDF stack migration.
+- Legacy AGPL PDF packages were previously present in `app/.venv` from an older environment.
+- They are not declared in current `app/requirements.txt`, and the backend inventory has been regenerated without them.
+- Code search still shows no `PyMuPDF`/`fitz` usage in `app/app/` sources.
 
 2. Missing repository-level license file
 
@@ -91,6 +90,6 @@ Resolved against installed metadata in `app/.venv`:
 
 ## Recommended Follow-up
 
-1. Recreate `app/.venv` from current `app/requirements.txt` before release packaging to remove stale AGPL packages.
-2. Add a root `LICENSE` file for this repository.
-3. Add bundled third-party notices (or a generated `THIRD_PARTY_LICENSES.md`) for shipped dependencies and fonts.
+1. Add a root `LICENSE` file for this repository.
+2. Add bundled third-party notices (or a generated `THIRD_PARTY_LICENSES.md`) for shipped dependencies and fonts.
+3. For release packaging, generate license inventories from a clean CI environment (not a long-lived local `.venv`).

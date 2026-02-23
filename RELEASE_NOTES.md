@@ -15,11 +15,10 @@
 
 ### License Audit Summary
 * **Frontend (`web/package-lock.json`)**: `283` packages scanned; primarily `MIT` (`245`), with `Apache-2.0`, `ISC`, and BSD variants.
-* **Backend (`app/.venv`)**: `55` installed packages scanned; direct runtime requirements are permissive/mixed permissive.
-* **Important note**: The local `.venv` still contains stale `PyMuPDF` / `PyMuPDFb` (`AGPL-3.0`) packages, but they are no longer declared in `app/requirements.txt` and are not referenced in app code.
+* **Backend (`app/.venv`)**: `53` installed packages scanned after removing stale AGPL PDF packages from the local venv; direct runtime requirements are permissive/mixed permissive.
 
 ### Release Readiness Follow-up
-* Rebuild `app/.venv` from `app/requirements.txt` before packaging to remove stale AGPL packages from the local environment.
+* Generate license inventories from a clean environment (or CI build image) before packaging for release.
 * Add a root `LICENSE` file and bundle font/dependency notices for redistribution.
 
 ---

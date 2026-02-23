@@ -32,8 +32,6 @@ pycparser	2.23	BSD-3-Clause
 pydantic	2.7.4	License :: OSI Approved :: MIT License
 pydantic_core	2.18.4	MIT
 Pygments	2.19.2	BSD-2-Clause
-PyMuPDF	1.24.5	GNU AFFERO GPL 3.0
-PyMuPDFb	1.24.3	GNU AFFERO GPL 3.0
 pypdfium2	4.30.0	(Apache-2.0 OR BSD-3-Clause) AND LicenseRef-PdfiumThirdParty
 python-dotenv	1.2.1	UNKNOWN
 python-multipart	0.0.9	License :: OSI Approved :: Apache Software License
