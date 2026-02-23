@@ -94,7 +94,7 @@ sequenceDiagram
     Note over User,FS: PHASE 2: PARSE
     App->>API: POST /api/parse/{docId}
     API->>Parser: parse_to_template(docId)
-    Parser->>Parser: Open PDF with PyMuPDF
+    Parser->>Parser: Open PDF with pdfplumber + pypdfium2
     loop For each page
         Parser->>FS: Render background PNG (bg/page_N.png)
         Parser->>Parser: Extract text spans → ItemModel[]
@@ -112,7 +112,7 @@ sequenceDiagram
     User->>App: Click Export button
     App->>API: POST /api/export/{docId} { tpl: {...} }
     API->>Composer: compose_pdf(tpl, doc_dir)
-    Composer->>Composer: Create new PDF with PyMuPDF
+    Composer->>Composer: Create new PDF with reportlab
     loop For each page
         Composer->>FS: Load background image
         Composer->>Composer: Draw images (layer 0)
@@ -139,17 +139,16 @@ sequenceDiagram
 ```python
 def parse_to_template(doc_id: str) -> Template:
     """
-    STEP 1: Open PDF with PyMuPDF
+    STEP 1: Open PDF with pdfplumber + pypdfium2
     STEP 2: For each page:
-        a) _make_clean_bg_for_page()
-           - Copy page to scratch document
-           - White-out all images (→ prevents double-rendering)
-           - White-out all text (→ we'll re-draw as editable overlays)
-           - Render to PNG at configured DPI (default 150)
+        a) Render full page image with pypdfium2
+           - Extract text/image boxes with pdfplumber
+           - White-out extracted regions to build clean editable background
+           - Save PNG at configured DPI (default 150)
         
         b) _extract_items_for_page()
-           - Find all raster images → save as assets/*.png → create ItemModel
-           - Find all text spans → create ItemModel with font, size, color, position
+           - Crop image regions → save as assets/*.png → create ItemModel
+           - Find text words/spans → create ItemModel with font, size, color, position
     
     STEP 3: Assemble Template model with all pages
     STEP 4: Save to template.json and SQLite
@@ -409,8 +408,8 @@ app/app/
 │   ├── datasets.py      # Excel handling + catalogue generation
 │   └── templates.py     # Template CRUD
 ├── services/
-│   ├── parser.py        # PDF parsing with PyMuPDF
-│   ├── composer.py      # PDF composition with PyMuPDF
+│   ├── parser.py        # PDF parsing with pdfplumber + pypdfium2
+│   ├── composer.py      # PDF composition with reportlab
 │   ├── category_parser.py  # Excel → Hierarchy
 │   ├── page_templates.py   # Hierarchy → Template pages
 │   ├── db.py            # SQLite operations

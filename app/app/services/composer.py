@@ -1,50 +1,33 @@
 """
-╔══════════════════════════════════════════════════════════════════════════════╗
-║                         PDF COMPOSER SERVICE                                  ║
-╠══════════════════════════════════════════════════════════════════════════════╣
-║ Generates final PDF files from editable Template models.                      ║
-║                                                                               ║
-║ KEY ALGORITHM:                                                                ║
-║   1. Create new blank PDF with PyMuPDF                                       ║
-║   2. For each page in template:                                              ║
-║      a) Insert background image (full page)                                  ║
-║      b) Sort items by layer (images first, then text)                        ║
-║      c) Draw images at their positions with rotation                         ║
-║      d) Two-pass text rendering:                                             ║
-║         - Pass A: Draw white "knockout" rectangles behind text               ║
-║         - Pass B: Draw actual text using fonts                               ║
-║   3. Return PDF as bytes                                                      ║
-║                                                                               ║
-║ FONT HANDLING:                                                                ║
-║   - Maps font families to PDF core 14 fonts (Helvetica, Times, Courier)      ║
-║   - Falls back to Unicode TTF font for non-Latin characters                  ║
-║   - Uses WinAnsi encoding as final fallback                                   ║
-║                                                                               ║
-║ WHY TWO-PASS TEXT?                                                           ║
-║   When using original PDF backgrounds (not clean PNGs), text from the        ║
-║   original PDF may show through. The knockout pass draws white rectangles    ║
-║   behind new text to ensure it's readable.                                   ║
-║                                                                               ║
-║ OWNER: pranz.m(pranjalMedhi)                                                  ║
-║ DEPENDENCIES: PyMuPDF (fitz)                                                  ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+PDF composer implemented with permissive-licensed libraries.
+
+Builds final PDFs from Template pages using reportlab:
+- draws page background image
+- draws image/icon items
+- draws text items with font mapping + optional Unicode fallback TTF
 """
 
 import io
-import os
 import math
+import os
 from typing import Optional, Tuple
 
-import fitz  # PyMuPDF - core PDF library
+import pypdfium2 as pdfium
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+
 from ..models.template import Template
 
 
 # ---------------- font + color utilities ----------------
 
+
 def _map_font(name: Optional[str]) -> str:
-    """Map arbitrary font names to PDF standard 14 core fonts."""
+    """Map arbitrary font names to reportlab standard fonts."""
     if not name:
-        return "helv"
+        return "Helvetica"
     n = name.lower().strip()
     if "+" in n:
         n = n.split("+", 1)[1]
@@ -53,11 +36,11 @@ def _map_font(name: Optional[str]) -> str:
     if "courier" in n or "mono" in n or n.startswith("cour"):
         base = "cour"
     elif "times" in n or "times-roman" in n or "serif" in n or n.startswith("ti"):
-        base = "ti"
+        base = "times"
     elif "symbol" in n:
-        return "symb"
+        return "Symbol"
     elif "zapf" in n or "dingbat" in n:
-        return "zapf"
+        return "ZapfDingbats"
     else:
         base = "helv"
 
@@ -65,33 +48,45 @@ def _map_font(name: Optional[str]) -> str:
     italic = ("italic" in n) or ("oblique" in n) or n.endswith("it") or "-it" in n
 
     if base == "helv":
-        if bold and italic: return "helvbi"
-        if bold: return "helvb"
-        if italic: return "helvi"
-        return "helv"
-    if base == "ti":
-        if bold and italic: return "tibi"
-        if bold: return "tib"
-        if italic: return "tii"
-        return "ti"
+        if bold and italic:
+            return "Helvetica-BoldOblique"
+        if bold:
+            return "Helvetica-Bold"
+        if italic:
+            return "Helvetica-Oblique"
+        return "Helvetica"
+    if base == "times":
+        if bold and italic:
+            return "Times-BoldItalic"
+        if bold:
+            return "Times-Bold"
+        if italic:
+            return "Times-Italic"
+        return "Times-Roman"
     if base == "cour":
-        if bold and italic: return "courbi"
-        if bold: return "courb"
-        if italic: return "couri"
-        return "cour"
-    return "helv"
+        if bold and italic:
+            return "Courier-BoldOblique"
+        if bold:
+            return "Courier-Bold"
+        if italic:
+            return "Courier-Oblique"
+        return "Courier"
+    return "Helvetica"
 
 
 def _parse_hex_color(hex_str: Optional[str]) -> Tuple[float, float, float]:
     if not hex_str:
-        return (0, 0, 0)
+        return (0.0, 0.0, 0.0)
     s = hex_str.strip().lower()
     if s.startswith("#") and len(s) == 7:
-        r = int(s[1:3], 16) / 255.0
-        g = int(s[3:5], 16) / 255.0
-        b = int(s[5:7], 16) / 255.0
-        return (r, g, b)
-    return (0, 0, 0)
+        try:
+            r = int(s[1:3], 16) / 255.0
+            g = int(s[3:5], 16) / 255.0
+            b = int(s[5:7], 16) / 255.0
+            return (r, g, b)
+        except Exception:
+            return (0.0, 0.0, 0.0)
+    return (0.0, 0.0, 0.0)
 
 
 def _finite_number(v: Optional[float], default: float = 0.0) -> float:
@@ -102,8 +97,15 @@ def _finite_number(v: Optional[float], default: float = 0.0) -> float:
         return default
 
 
-def _safe_rect(x: float, y: float, w: float, h: float,
-               page_w: float, page_h: float, min_size: float = 0.5):
+def _safe_rect(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    page_w: float,
+    page_h: float,
+    min_size: float = 0.5,
+):
     x = _finite_number(x, 0.0)
     y = _finite_number(y, 0.0)
     w = _finite_number(w, 0.0)
@@ -116,27 +118,64 @@ def _safe_rect(x: float, y: float, w: float, h: float,
     h = min(h, page_h - y)
     if w < min_size or h < min_size:
         return None
-    r = fitz.Rect(x, y, x + w, y + h)
-    if r.width <= 0 or r.height <= 0:
-        return None
-    return r
+    return (x, y, w, h)
 
 
-# ---------------- Unicode detection / fallback font ----------------
+# ---------------- unicode fallback ----------------
 
 _WINANSI_ALLOWED = set(range(32, 127)) | {
-    128,129,130,131,132,133,134,135,136,137,138,139,140,142,145,146,147,148,149,150,151,152,153,154,155,156,158,159
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    140,
+    142,
+    145,
+    146,
+    147,
+    148,
+    149,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    158,
+    159,
 }
 _LIGATURES = {0xFB00, 0xFB01, 0xFB02, 0xFB03, 0xFB04, 0xFB05, 0xFB06}
+_FALLBACK_FONT_NAME = "CatalogueFallback"
+
 
 def _needs_unicode_font(s: str) -> bool:
     for ch in s:
         o = ord(ch)
         if o in _LIGATURES:
             return True
-        if o not in _WINANSI_ALLOWED and o not in (0x20AC, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026):
+        if o not in _WINANSI_ALLOWED and o not in (
+            0x20AC,
+            0x2013,
+            0x2014,
+            0x2018,
+            0x2019,
+            0x201C,
+            0x201D,
+            0x2022,
+            0x2026,
+        ):
             return True
     return False
+
 
 def _fallback_font_path() -> Optional[str]:
     envp = os.environ.get("CATALOGUE_FALLBACK_FONT")
@@ -145,6 +184,19 @@ def _fallback_font_path() -> Optional[str]:
     base_app = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ttf = os.path.join(base_app, "resources", "fonts", "NotoSans-Regular.ttf")
     return ttf if os.path.exists(ttf) else None
+
+
+def _register_fallback_font() -> Optional[str]:
+    path = _fallback_font_path()
+    if not path:
+        return None
+    try:
+        if _FALLBACK_FONT_NAME not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(_FALLBACK_FONT_NAME, path))
+        return _FALLBACK_FONT_NAME
+    except Exception:
+        return None
+
 
 def _to_win_ansi(s: str) -> str:
     try:
@@ -155,260 +207,228 @@ def _to_win_ansi(s: str) -> str:
 
 # ---------------- drawing helpers ----------------
 
-def _draw_text(page: fitz.Page,
-               rect: fitz.Rect,
-               content: str,
-               fontname: Optional[str],
-               fontsize: float,
-               color: Tuple[float, float, float],
-               rotate: int,
-               fallback_fontfile: Optional[str]):
-    """
-    Draw text robustly:
-      - try core font in a textbox
-      - if nothing drawn, expand the box vertically *and* horizontally
-      - then try Unicode TTF if needed / requested
-      - final fallback: draw point-text with Helvetica WinAnsi
-    """
-    # 1) try core font textbox
-    try:
-        n = page.insert_textbox(
-            rect, content,
-            fontsize=fontsize,
-            fontname=fontname or "helv",
-            color=color,
-            rotate=rotate,
-            align=0,  # left
-        )
-        if n > 0:
-            return
-    except Exception as ex:
-        # Only ignore "need font file" here; other exceptions will be handled later
-        if "need font file" not in str(ex).lower():
-            pass
 
-    # 2) expand the box in both directions and try again (core font)
+def _draw_background(c: canvas.Canvas, page_w: float, page_h: float, bg_path: str) -> None:
     try:
-        expanded = fitz.Rect(rect.x0, rect.y0, rect.x1 + fontsize * 40, rect.y0 + fontsize * 1.6)
-        n = page.insert_textbox(
-            expanded, content,
-            fontsize=fontsize,
-            fontname=fontname or "helv",
-            color=color,
-            rotate=rotate,
-            align=0,
-        )
-        if n > 0:
-            return
+        c.drawImage(ImageReader(bg_path), 0, 0, width=page_w, height=page_h, mask="auto")
     except Exception:
         pass
 
-    # 3) Try fallback TTF (Unicode) in a generous textbox
-    if fallback_fontfile and os.path.exists(fallback_fontfile):
-        try:
-            generous = fitz.Rect(rect.x0, rect.y0, rect.x0 + max(rect.width, fontsize * 60), rect.y0 + fontsize * 1.8)
-            n = page.insert_textbox(
-                generous, content,
-                fontsize=fontsize,
-                fontfile=fallback_fontfile,
-                color=color,
-                rotate=rotate,
-                align=0,
-            )
-            if n > 0:
-                return
-        except Exception:
-            pass
 
-    # 4) Final fallback: point text using WinAnsi-safe string
-    safe = _to_win_ansi(content)
-    baseline = fitz.Point(rect.x0, min(page.rect.br.y - 1, rect.y0 + fontsize * 0.85))
+def _draw_image_item(
+    c: canvas.Canvas,
+    page_h: float,
+    image_path: str,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    rotation: float,
+) -> None:
+    # Template coordinates are top-left origin; reportlab is bottom-left.
+    y_bl = page_h - y - h
     try:
-        if fallback_fontfile and os.path.exists(fallback_fontfile):
-            page.insert_text(
-                baseline, safe,
-                fontsize=fontsize,
-                fontfile=fallback_fontfile,
-                color=color,
-                rotate=rotate,
-            )
-        else:
-            page.insert_text(
-                baseline, safe,
-                fontsize=fontsize,
-                fontname="helv",
-                color=color,
-                rotate=rotate,
-            )
+        if abs(rotation) < 0.01:
+            c.drawImage(ImageReader(image_path), x, y_bl, width=w, height=h, mask="auto")
+            return
+
+        cx = x + (w / 2.0)
+        cy = y_bl + (h / 2.0)
+        c.saveState()
+        c.translate(cx, cy)
+        c.rotate(-rotation)  # negate to align better with canvas-like clockwise rotation
+        c.drawImage(ImageReader(image_path), -(w / 2.0), -(h / 2.0), width=w, height=h, mask="auto")
+        c.restoreState()
     except Exception:
         return
 
 
-def _measure_text(page: fitz.Page, text: str, fontsize: float,
-                  fontname: Optional[str] = None, fontfile: Optional[str] = None) -> float:
-    try:
-        if fontfile:
-            return float(page.get_text_length(text, fontsize=fontsize, fontfile=fontfile))
-        return float(page.get_text_length(text, fontsize=fontsize, fontname=fontname or "helv"))
-    except Exception:
-        return max(1.0, len(text) * fontsize * 0.55)
+def _draw_text_item(
+    c: canvas.Canvas,
+    page_h: float,
+    x: float,
+    y: float,
+    h: float,
+    content: str,
+    font_name: str,
+    font_size: float,
+    color: Tuple[float, float, float],
+    rotation: float,
+) -> None:
+    lines = content.splitlines() or [content]
+    c.setFillColorRGB(color[0], color[1], color[2])
 
-def _knockout_text_strip(page: fitz.Page, rect: fitz.Rect, content: str,
-                         fontsize: float, fontname: Optional[str],
-                         fontfile: Optional[str], page_w: float, page_h: float):
-    """Clear only a thin strip behind the text; skip if the box is too wide."""
-    if rect.width > page_w * 0.6:
+    try:
+        c.setFont(font_name, font_size)
+    except Exception:
+        c.setFont("Helvetica", font_size)
+
+    line_height = max(font_size * 1.2, 1.0)
+    start_baseline = page_h - y - min(h, font_size * 0.9)
+
+    if abs(rotation) < 0.01:
+        for i, line in enumerate(lines):
+            yy = start_baseline - (i * line_height)
+            if yy < 0:
+                break
+            c.drawString(x, yy, line)
         return
-    lh = min(rect.height, fontsize * 1.35)
-    y = rect.y0
-    for line in (content.splitlines() or [content]):
-        w = _measure_text(page, line, fontsize, fontname=fontname, fontfile=fontfile)
-        x1 = min(rect.x1, rect.x0 + w + fontsize * 0.25)
-        r = fitz.Rect(rect.x0, y, x1, min(rect.y1, y + lh))
+
+    c.saveState()
+    c.translate(x, start_baseline)
+    c.rotate(-rotation)
+    for i, line in enumerate(lines):
+        yy = -(i * line_height)
+        c.drawString(0, yy, line)
+    c.restoreState()
+
+
+def _render_fallback_bg(
+    source_pdf_path: str,
+    page_index: int,
+    out_png_path: str,
+    dpi: int,
+) -> Optional[str]:
+    if not os.path.exists(source_pdf_path):
+        return None
+    try:
+        pdf = pdfium.PdfDocument(source_pdf_path)
         try:
-            page.draw_rect(r, fill=(1, 1, 1), color=None, width=0)
-        except Exception:
-            pass
-        y += lh
-        if y >= rect.y1 - 0.5:
-            break
+            page = pdf[page_index]
+            try:
+                bitmap = page.render(scale=float(dpi) / 72.0, rotation=0)
+                pil = bitmap.to_pil()
+                pil.save(out_png_path, format="PNG")
+                return out_png_path
+            finally:
+                if hasattr(page, "close"):
+                    page.close()
+        finally:
+            pdf.close()
+    except Exception:
+        return None
 
 
 # ---------------- main composer ----------------
 
+
 def compose_pdf(tpl: Template, doc_dir: str) -> bytes:
-    """
-    Compose a new PDF using the pre-rendered page backgrounds (tpl.pages[i].bg)
-    and overlay items. Text rendering is robust and done in two passes
-    (knockouts first, then draw) to avoid erasing text inadvertently.
-    """
-    # Keep around the original PDF only if a page has no bg (shouldn't happen now)
-    src_pdf = None
+    """Compose a PDF bytes payload from template pages and assets."""
+    unicode_font_name = _register_fallback_font()
+
+    source_pdf_path = None
     try:
         pdf_name = next((f for f in os.listdir(doc_dir) if f.lower().endswith(".pdf")), None)
         if pdf_name:
-            src_pdf = fitz.open(os.path.join(doc_dir, pdf_name))
+            source_pdf_path = os.path.join(doc_dir, pdf_name)
     except Exception:
-        src_pdf = None
+        source_pdf_path = None
 
-    unicode_ttf = _fallback_font_path()
-    out = fitz.open()
+    fallback_cache_dir = os.path.join(doc_dir, "_bg_cache")
+    os.makedirs(fallback_cache_dir, exist_ok=True)
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
 
     for p in tpl.pages:
-        page = out.new_page(width=p.width, height=p.height)
+        page_w = _finite_number(getattr(p, "width", 0.0), 0.0)
+        page_h = _finite_number(getattr(p, "height", 0.0), 0.0)
+        if page_w <= 1.0 or page_h <= 1.0:
+            continue
+
+        c.setPageSize((page_w, page_h))
 
         # 1) Background
         bg_rel = getattr(p, "bg", None)
-        if bg_rel:
-            bg_path = os.path.join(doc_dir, bg_rel)
-            if os.path.exists(bg_path):
-                page.insert_image(fitz.Rect(0, 0, p.width, p.height), filename=bg_path)
-        elif src_pdf is not None:
-            try:
-                page.show_pdf_page(fitz.Rect(0, 0, p.width, p.height), src_pdf, p.pageIndex)
-            except Exception:
-                pass
+        bg_path = os.path.join(doc_dir, bg_rel) if bg_rel else None
+        if bg_path and os.path.exists(bg_path):
+            _draw_background(c, page_w, page_h, bg_path)
+        elif source_pdf_path is not None:
+            fallback_bg = os.path.join(fallback_cache_dir, f"page_{int(getattr(p, 'pageIndex', 0))}.png")
+            rendered = _render_fallback_bg(source_pdf_path, int(getattr(p, "pageIndex", 0)), fallback_bg, 150)
+            if rendered and os.path.exists(rendered):
+                _draw_background(c, page_w, page_h, rendered)
 
         # 2) Items sorted by layer (images under text)
-        items = sorted(p.items, key=lambda x: (x.layer, x.type != "image"))
+        items = sorted(getattr(p, "items", []) or [], key=lambda x: (getattr(x, "layer", 0), getattr(x, "type", "text") != "image"))
 
-        #   2a) draw images/icons
-        for it in items:
-            # skip invisible items
-            if getattr(it, 'visible', True) is False:
-                continue
-            if it.type not in ("image", "icon"):
-                continue
-            rect = _safe_rect(getattr(it, "x", 0), getattr(it, "y", 0),
-                              getattr(it, "w", 0), getattr(it, "h", 0),
-                              p.width, p.height)
-            if rect is None:
-                continue
-            asset_id = getattr(it, "assetId", None)
-            if not asset_id:
-                continue
-            fn = os.path.join(doc_dir, "assets", os.path.basename(asset_id))
-            if not os.path.exists(fn):
-                continue
-            rotate = int(getattr(it, "rotation", 0) or 0)
-            try:
-                page.insert_image(rect, filename=fn, rotate=rotate)
-            except Exception:
-                continue
-
-                #   2b) collect texts for two-pass render
-        texts = []
+        # 2a) Images/icons
         for it in items:
             if getattr(it, "visible", True) is False:
                 continue
-            if it.type != "text":
+            if getattr(it, "type", "") not in ("image", "icon"):
                 continue
 
-            # raw geometry
-            x = float(getattr(it, "x", 0) or 0.0)
-            y = float(getattr(it, "y", 0) or 0.0)
-            w = float(getattr(it, "w", 0) or 0.0)
-            h = float(getattr(it, "h", 0) or 0.0)
+            rect = _safe_rect(
+                getattr(it, "x", 0),
+                getattr(it, "y", 0),
+                getattr(it, "w", 0),
+                getattr(it, "h", 0),
+                page_w,
+                page_h,
+            )
+            if rect is None:
+                continue
 
-            # basic safe rect first
-            rect = _safe_rect(x, y, max(w, 1.0), max(h, 10.0), p.width, p.height)
+            asset_id = getattr(it, "assetId", None)
+            if not asset_id:
+                continue
+
+            asset_path = os.path.join(doc_dir, "assets", os.path.basename(asset_id))
+            if not os.path.exists(asset_path):
+                continue
+
+            rotation = _finite_number(getattr(it, "rotation", 0.0), 0.0)
+            _draw_image_item(c, page_h, asset_path, rect[0], rect[1], rect[2], rect[3], rotation)
+
+        # 2b) Texts
+        for it in items:
+            if getattr(it, "visible", True) is False:
+                continue
+            if getattr(it, "type", "") != "text":
+                continue
+
+            rect = _safe_rect(
+                getattr(it, "x", 0),
+                getattr(it, "y", 0),
+                max(getattr(it, "w", 0), 1.0),
+                max(getattr(it, "h", 0), 10.0),
+                page_w,
+                page_h,
+            )
             if rect is None:
                 continue
 
             content = getattr(it, "content", "") or ""
-            fontsize = float(getattr(it, "fontSize", 12) or 12)
-            rotate = int(getattr(it, "rotation", 0) or 0)
+            if not content.strip():
+                continue
+
+            font_size = max(1.0, _finite_number(getattr(it, "fontSize", 12.0), 12.0))
             color = _parse_hex_color(getattr(it, "color", "#111111"))
+            rotation = _finite_number(getattr(it, "rotation", 0.0), 0.0)
 
-            # font choice & width measurement
-            need_uni = _needs_unicode_font(content)
-            core_name = _map_font(getattr(it, "fontFamily", None))
-            # measure with whichever path we'll likely use
-            if need_uni and unicode_ttf:
-                text_w = _measure_text(page, content, fontsize, fontfile=unicode_ttf)
+            needs_unicode = _needs_unicode_font(content)
+            if needs_unicode and unicode_font_name:
+                font_name = unicode_font_name
+                text_value = content
             else:
-                text_w = _measure_text(page, content, fontsize, fontname=core_name)
+                font_name = _map_font(getattr(it, "fontFamily", None))
+                text_value = content if not needs_unicode else _to_win_ansi(content)
 
-            # widen rect if it's narrower than the measured width
-            desired_w = text_w + fontsize * 0.35
-            if rect.width < desired_w:
-                rect = _safe_rect(x, y, min(p.width - x, desired_w), max(h, fontsize * 1.35), p.width, p.height)
-                if rect is None:
-                    continue
+            _draw_text_item(
+                c,
+                page_h,
+                rect[0],
+                rect[1],
+                rect[3],
+                text_value,
+                font_name,
+                font_size,
+                color,
+                rotation,
+            )
 
-            texts.append({
-                "rect": rect,
-                "content": content,
-                "fontname": None if (need_uni and unicode_ttf) else core_name,
-                "fontsize": fontsize,
-                "color": color,
-                "rotate": rotate,
-            })
+        c.showPage()
 
-
-        #   2c) PASS A: knockouts for all texts first (only if we used original PDF background)
-        do_knockout = (not bg_rel and src_pdf is not None
-                       and os.environ.get("CATALOGUE_TEXT_KNOCKOUT", "on").lower() != "off")
-        if do_knockout:
-            for t in texts:
-                if not t["content"]:
-                    continue
-                if _needs_unicode_font(t["content"]) and unicode_ttf:
-                    _knockout_text_strip(page, t["rect"], t["content"], t["fontsize"],
-                                         None, unicode_ttf, p.width, p.height)
-                else:
-                    _knockout_text_strip(page, t["rect"], t["content"], t["fontsize"],
-                                         t["fontname"], None, p.width, p.height)
-
-        #   2d) PASS B: draw all texts
-        for t in texts:
-            content = t["content"]
-            fontname = None if (_needs_unicode_font(content) and unicode_ttf) else t["fontname"]
-            _draw_text(page, t["rect"], content, fontname, t["fontsize"], t["color"], t["rotate"], unicode_ttf)
-
-    buf = io.BytesIO()
-    out.save(buf)
-    out.close()
-    if src_pdf is not None:
-        src_pdf.close()
+    c.save()
     return buf.getvalue()

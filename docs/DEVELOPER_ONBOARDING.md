@@ -33,7 +33,7 @@ npm --version      # Need 9+
 |------|---------|--------------|
 | Python | 3.10+ | `brew install python@3.10` |
 | pip | Latest | Included with Python |
-| PyMuPDF deps | - | Usually bundled, see troubleshooting |
+| PDF libs | - | Installed via `requirements.txt` (`pdfplumber`, `pypdfium2`, `reportlab`) |
 
 ## Local Setup
 
@@ -65,7 +65,7 @@ pip install -r requirements.txt
 |------|---------|
 | `app/main.py` | FastAPI app entry, router registration, CORS |
 | `app/routers/*.py` | API endpoints by domain |
-| `app/services/parser.py` | PDF parsing (PyMuPDF) |
+| `app/services/parser.py` | PDF parsing (`pdfplumber` + `pypdfium2`) |
 | `app/services/composer.py` | PDF generation |
 | `app/services/db.py` | SQLite operations |
 | `app/services/storage.py` | File system utilities |
@@ -89,7 +89,7 @@ export CATALOGUE_BG_DPI=150                 # Background render quality
 
 | Issue | Solution |
 |-------|----------|
-| `ModuleNotFoundError: fitz` | `pip install pymupdf` |
+| `ModuleNotFoundError: pypdfium2` | Re-run `pip install -r requirements.txt` |
 | Font rendering issues | Install system fonts or set `CATALOGUE_FALLBACK_FONT` |
 | Permission denied on run.sh | `chmod +x run.sh` |
 

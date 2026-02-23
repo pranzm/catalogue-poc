@@ -1,201 +1,266 @@
 """
-╔══════════════════════════════════════════════════════════════════════════════╗
-║                          PDF PARSER SERVICE                                   ║
-╠══════════════════════════════════════════════════════════════════════════════╣
-║ Converts uploaded PDFs into editable Canvas templates.                        ║
-║                                                                               ║
-║ KEY ALGORITHM:                                                                ║
-║   1. For each PDF page, create a "clean background" PNG:                     ║
-║      - Copy page to scratch document                                         ║
-║      - White-out all images (we'll re-draw them as movable layers)           ║
-║      - White-out all text (we'll re-draw as editable text items)             ║
-║      - Render to PNG at configured DPI                                       ║
-║                                                                               ║
-║   2. Extract overlay items:                                                   ║
-║      - Images: Save each embedded image as assets/*.png                      ║
-║      - Text spans: Extract position, font, size, color, content              ║
-║                                                                               ║
-║ OUTPUT:                                                                       ║
-║   Template JSON with pages containing:                                        ║
-║     - bg: path to background PNG                                             ║
-║     - items: list of ItemModel (text/image) with position and properties     ║
-║                                                                               ║
-║ OWNER: pranz.m(pranjalMedhi)                                                  ║
-║ DEPENDENCIES: PyMuPDF (fitz)                                                  ║
-╚══════════════════════════════════════════════════════════════════════════════╝
+PDF parser service implemented with permissive-licensed libraries.
+
+Pipeline:
+1. Render each PDF page to a PIL image via pypdfium2.
+2. Extract text words + image boxes via pdfplumber.
+3. Build a clean background image by whitening extracted text/image boxes.
+4. Save extracted image crops as editable assets and return a Template model.
 """
 
 import os
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
-import fitz  # PyMuPDF - the core PDF processing library
+import pdfplumber
+import pypdfium2 as pdfium
+from PIL import Image, ImageDraw
 
-from ..models.template import Template, PageModel, ItemModel
+from ..models.template import ItemModel, PageModel, Template
 from .storage import get_doc_dir, pdf_path, save_template
 
-# ──────────────────────────────────────────────────────────────────────────────
-# CONFIGURATION
-# ──────────────────────────────────────────────────────────────────────────────
-
-# Background render DPI: Higher = better quality but larger files and slower parsing
-# Default 150 DPI is a good balance for web display
-# Override with environment variable CATALOGUE_BG_DPI
+# Background render DPI (PDF points are 72 DPI)
 BG_DPI = int(os.environ.get("CATALOGUE_BG_DPI", "150"))
 
 
-def _ensure_dir(p: Path) -> None:
-    p.mkdir(parents=True, exist_ok=True)
+def _ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
 
 
-def _make_clean_bg_for_page(src_doc: fitz.Document, page_index: int, out_path: Path,
-                            remove_text: bool = True) -> None:
-    """
-    Render a background PNG for page_index that contains page graphics but with
-    all raster images removed. If remove_text=True, text is also removed so we can
-    re-draw all text as editable overlays without double-rendering.
-    """
-    tmp = fitz.open()  # scratch doc with single page copy
-    tmp.insert_pdf(src_doc, from_page=page_index, to_page=page_index)
-    p = tmp[0]
-
-    # White-out all embedded images
-    for xref, *_rest in p.get_images(full=True):
-        for r in p.get_image_rects(xref):
-            p.add_redact_annot(r, fill=(1, 1, 1))
-
-    if remove_text:
-        # White-out all text blocks as well
-        for b in p.get_text("blocks"):
-            r = fitz.Rect(b[:4])
-            p.add_redact_annot(r, fill=(1, 1, 1))
-
-    # Apply removals (also removes image XObjects)
-    p.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE)
-
-    # Rasterize to PNG
-    _ensure_dir(out_path.parent)
-    pix = p.get_pixmap(dpi=BG_DPI, alpha=False)
-    pix.save(str(out_path))
-    tmp.close()
-
-
-def _hex_from_rgbint(rgb_int: int) -> str:
-    """PyMuPDF dict 'color' for spans is an int (0xRRGGBB). Convert to '#RRGGBB'."""
+def _finite(value: float, default: float = 0.0) -> float:
     try:
-        r = (rgb_int >> 16) & 0xFF
-        g = (rgb_int >> 8) & 0xFF
-        b = (rgb_int >> 0) & 0xFF
-        return f"#{r:02x}{g:02x}{b:02x}"
+        return float(value)
     except Exception:
+        return default
+
+
+def _hex_from_color(color_value) -> str:
+    """Convert pdfplumber color values to #RRGGBB."""
+    if color_value is None:
         return "#111111"
+    try:
+        if isinstance(color_value, (list, tuple)) and len(color_value) >= 3:
+            r, g, b = color_value[0], color_value[1], color_value[2]
+            if max(r, g, b) <= 1.0:
+                r, g, b = int(r * 255), int(g * 255), int(b * 255)
+            else:
+                r, g, b = int(r), int(g), int(b)
+            r = max(0, min(255, r))
+            g = max(0, min(255, g))
+            b = max(0, min(255, b))
+            return f"#{r:02x}{g:02x}{b:02x}"
+    except Exception:
+        pass
+    return "#111111"
 
 
-def _extract_items_for_page(page: fitz.Page, doc_dir: Path, page_index: int) -> List[ItemModel]:
-    """
-    Convert PDF content to editable overlay items:
-      - Each raster image instance on the page becomes an Image item (with its own PNG asset).
-      - Each text span becomes a Text item with bbox, content, font, size, and color.
-    """
+def _pdf_box_to_pixel_box(
+    x0: float,
+    top: float,
+    x1: float,
+    bottom: float,
+    scale: float,
+    img_w: int,
+    img_h: int,
+) -> Tuple[int, int, int, int]:
+    left = int(max(0, min(img_w - 1, x0 * scale)))
+    upper = int(max(0, min(img_h - 1, top * scale)))
+    right = int(max(left + 1, min(img_w, x1 * scale)))
+    lower = int(max(upper + 1, min(img_h, bottom * scale)))
+    return (left, upper, right, lower)
+
+
+def _render_page(pdf_doc: pdfium.PdfDocument, page_index: int, dpi: int) -> Image.Image:
+    page = pdf_doc[page_index]
+    try:
+        scale = float(dpi) / 72.0
+        bitmap = page.render(scale=scale, rotation=0)
+        pil = bitmap.to_pil()
+        if pil.mode not in ("RGB", "RGBA"):
+            pil = pil.convert("RGB")
+        return pil
+    finally:
+        if hasattr(page, "close"):
+            page.close()
+
+
+def _extract_text_items(page, page_index: int) -> List[ItemModel]:
     items: List[ItemModel] = []
-    assets_dir = doc_dir / "assets"
-    _ensure_dir(assets_dir)
+    try:
+        words = page.extract_words(
+            x_tolerance=1,
+            y_tolerance=1,
+            keep_blank_chars=False,
+            use_text_flow=True,
+            extra_attrs=["fontname", "size", "non_stroking_color"],
+        )
+    except Exception:
+        words = page.extract_words(
+            x_tolerance=1,
+            y_tolerance=1,
+            keep_blank_chars=False,
+            use_text_flow=True,
+            extra_attrs=["fontname", "size"],
+        )
 
-    # --- Images ---
-    # Use (xref, rect-idx) to uniquely name repeated placements of one image xref
-    for xref, *_ in page.get_images(full=True):
-        rects = page.get_image_rects(xref)
-        if not rects:
+    for idx, w in enumerate(words):
+        text = (w.get("text") or "").strip()
+        if not text:
             continue
 
-        # Extract the raw image once (fast path)
-        try:
-            img = fitz.Pixmap(page.parent, xref)
-        except Exception:
-            # Some images are masks / CMYK etc.; convert to RGB
-            try:
-                base = fitz.Pixmap(fitz.csRGB, fitz.Pixmap(page.parent, xref))
-                img = base
-            except Exception:
-                continue
+        x0 = _finite(w.get("x0"))
+        x1 = _finite(w.get("x1"))
+        top = _finite(w.get("top"))
+        bottom = _finite(w.get("bottom"))
+        width = max(0.0, x1 - x0)
+        height = max(0.0, bottom - top)
+        if width < 0.5 or height < 0.5:
+            continue
 
-        # Save a master asset for this xref
-        master_name = f"img_{page_index}_{xref}.png"
-        master_fp = assets_dir / master_name
-        if not master_fp.exists():
-            try:
-                img.save(str(master_fp))
-            except Exception:
-                pass
-        img = None  # release
-
-        # Create an item per placement rect
-        for ridx, r in enumerate(rects):
-            items.append(ItemModel(
-                id=f"img_{page_index}_{xref}_{ridx}",
-                type="image",
-                x=float(r.x0), y=float(r.y0),
-                w=float(r.width), h=float(r.height),
+        items.append(
+            ItemModel(
+                id=f"txt_{page_index}_{idx}",
+                type="text",
+                x=x0,
+                y=top,
+                w=width,
+                h=max(10.0, height),
                 rotation=0.0,
-                layer=0,
-                assetId=str(master_fp.name),  # store filename; composer will prefix /assets
-            ))
-
-    # --- Text (spans) ---
-    d = page.get_text("dict")
-    for b in d.get("blocks", []):
-        for l in b.get("lines", []):
-            for s in l.get("spans", []):
-                text = (s.get("text") or "").strip()
-                if not text:
-                    continue
-                x0, y0, x1, y1 = s.get("bbox", [0, 0, 0, 0])
-                items.append(ItemModel(
-                    id=f"txt_{page_index}_{len(items)}",
-                    type="text",
-                    x=float(x0), y=float(y0),
-                    w=float(x1 - x0), h=float(max(10.0, (y1 - y0))),
-                    rotation=0.0,
-                    layer=10,
-                    content=text,
-                    fontFamily=s.get("font") or "Helvetica",
-                    fontSize=float(s.get("size") or 12.0),
-                    color=_hex_from_rgbint(int(s.get("color", 0x111111))),
-                ))
+                layer=10,
+                content=text,
+                fontFamily=(w.get("fontname") or "Helvetica"),
+                fontSize=float(w.get("size") or 12.0),
+                color=_hex_from_color(w.get("non_stroking_color")),
+            )
+        )
 
     return items
 
 
+def _extract_image_items(
+    page,
+    page_index: int,
+    rendered: Image.Image,
+    assets_dir: Path,
+    scale: float,
+) -> List[ItemModel]:
+    items: List[ItemModel] = []
+    images = getattr(page, "images", []) or []
+
+    for idx, img in enumerate(images):
+        x0 = _finite(img.get("x0"))
+        x1 = _finite(img.get("x1"))
+        top = _finite(img.get("top"))
+        bottom = _finite(img.get("bottom"))
+
+        if x1 < x0:
+            x0, x1 = x1, x0
+        if bottom < top:
+            top, bottom = bottom, top
+
+        width = x1 - x0
+        height = bottom - top
+        if width < 1.0 or height < 1.0:
+            continue
+
+        crop_box = _pdf_box_to_pixel_box(x0, top, x1, bottom, scale, rendered.width, rendered.height)
+        crop = rendered.crop(crop_box)
+        if crop.width < 2 or crop.height < 2:
+            continue
+
+        asset_name = f"img_{page_index}_{idx}.png"
+        asset_path = assets_dir / asset_name
+        suffix = 1
+        while asset_path.exists():
+            asset_name = f"img_{page_index}_{idx}_{suffix}.png"
+            asset_path = assets_dir / asset_name
+            suffix += 1
+
+        if crop.mode not in ("RGB", "RGBA"):
+            crop = crop.convert("RGB")
+        crop.save(str(asset_path), format="PNG")
+
+        items.append(
+            ItemModel(
+                id=f"img_{page_index}_{idx}",
+                type="image",
+                x=float(x0),
+                y=float(top),
+                w=float(width),
+                h=float(height),
+                rotation=0.0,
+                layer=0,
+                assetId=asset_name,
+            )
+        )
+
+    return items
+
+
+def _build_clean_background(rendered: Image.Image, items: List[ItemModel], scale: float) -> Image.Image:
+    bg = rendered.copy()
+    draw = ImageDraw.Draw(bg)
+    margin_px = max(1, int(scale * 0.6))
+
+    for it in items:
+        x0 = _finite(getattr(it, "x", 0.0))
+        y0 = _finite(getattr(it, "y", 0.0))
+        w = _finite(getattr(it, "w", 0.0))
+        h = _finite(getattr(it, "h", 0.0))
+        if w <= 0.0 or h <= 0.0:
+            continue
+        box = _pdf_box_to_pixel_box(x0, y0, x0 + w, y0 + h, scale, bg.width, bg.height)
+        l = max(0, box[0] - margin_px)
+        u = max(0, box[1] - margin_px)
+        r = min(bg.width, box[2] + margin_px)
+        d = min(bg.height, box[3] + margin_px)
+        draw.rectangle((l, u, r, d), fill=(255, 255, 255))
+
+    return bg
+
+
 def parse_to_template(doc_id: str) -> Template:
-    """
-    Create a fully-editable Template from the uploaded PDF:
-      * For each page, generate a 'clean' background PNG with images and text removed.
-      * Extract images and text as overlay items.
-    """
+    """Create a fully editable template from an uploaded PDF."""
     doc_dir = Path(get_doc_dir(doc_id))
-    src_pdf = fitz.open(str(pdf_path(doc_id)))
+    assets_dir = doc_dir / "assets"
+    bg_dir = doc_dir / "bg"
+    _ensure_dir(assets_dir)
+    _ensure_dir(bg_dir)
+
+    src_pdf_path = Path(pdf_path(doc_id))
 
     pages: List[PageModel] = []
-    for i in range(src_pdf.page_count):
-        p = src_pdf[i]
-        w, h = float(p.rect.width), float(p.rect.height)
+    with pdfplumber.open(str(src_pdf_path)) as plumber_pdf:
+        pdfium_doc = pdfium.PdfDocument(str(src_pdf_path))
+        try:
+            page_count = len(plumber_pdf.pages)
+            scale = float(BG_DPI) / 72.0
 
-        # Clean background
-        bg_rel = f"bg/page_{i}.png"
-        bg_abs = doc_dir / bg_rel
-        _make_clean_bg_for_page(src_pdf, i, bg_abs, remove_text=True)
+            for i in range(page_count):
+                pl_page = plumber_pdf.pages[i]
+                page_w = float(pl_page.width)
+                page_h = float(pl_page.height)
 
-        # Overlays
-        items = _extract_items_for_page(p, doc_dir, i)
+                rendered = _render_page(pdfium_doc, i, BG_DPI)
+                image_items = _extract_image_items(pl_page, i, rendered, assets_dir, scale)
+                text_items = _extract_text_items(pl_page, i)
+                items = image_items + text_items
 
-        pages.append(PageModel(
-            pageIndex=i,
-            width=w, height=h,
-            bg=bg_rel,
-            items=items,
-        ))
+                bg_img = _build_clean_background(rendered, items, scale)
+                bg_rel = f"bg/page_{i}.png"
+                bg_img.save(str(doc_dir / bg_rel), format="PNG")
 
-    src_pdf.close()
+                pages.append(
+                    PageModel(
+                        pageIndex=i,
+                        width=page_w,
+                        height=page_h,
+                        bg=bg_rel,
+                        items=items,
+                    )
+                )
+        finally:
+            pdfium_doc.close()
 
     tpl = Template(docId=doc_id, pages=pages)
     save_template(doc_id, tpl)
