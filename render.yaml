@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: catalogue-poc-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: CATALOGUE_BG_DPI
+        value: "120"

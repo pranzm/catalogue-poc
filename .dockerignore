@@ -1,0 +1,17 @@
+.git
+.DS_Store
+.claude
+
+# Python / local state
+app/.venv
+app/__pycache__
+app/**/*.pyc
+app/data
+app/catalogue.db
+
+# Frontend build/cache
+web/node_modules
+web/dist
+
+# Docs and misc outputs (keep source docs)
+*.log

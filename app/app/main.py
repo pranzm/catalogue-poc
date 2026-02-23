@@ -22,6 +22,7 @@
 """
 
 import os
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -83,3 +84,23 @@ app.add_middleware(
 os.makedirs(DATA_DIR, exist_ok=True)  # Ensure data directory exists
 app.mount("/data", StaticFiles(directory=DATA_DIR), name="data")
 
+
+# ──────────────────────────────────────────────────────────────────────────────
+# HEALTH CHECK
+# Simple probe endpoint for cloud platforms (Render, etc.)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"ok": True}
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# OPTIONAL FRONTEND STATIC SERVING (for single-service demo deploys)
+# If a built React app exists, serve it from the same origin as the API.
+# ──────────────────────────────────────────────────────────────────────────────
+
+_env_dist = os.environ.get("CATALOGUE_WEB_DIST")
+_frontend_dist = Path(_env_dist) if _env_dist else (Path(__file__).resolve().parents[2] / "web" / "dist")
+if _frontend_dist.exists():
+    app.mount("/", StaticFiles(directory=str(_frontend_dist), html=True), name="frontend")
