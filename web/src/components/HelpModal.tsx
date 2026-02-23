@@ -1,3 +1,20 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * HelpModal.tsx — In-App Help & Documentation Modal
+ * ═══════════════════════════════════════════════════════════════════════
+ * Displays a modal overlay with two tabs:
+ *   - "How to Use" — step-by-step guide for the catalogue generation workflow
+ *   - "FAQ" — common questions about images, columns, and customization
+ *
+ * Styled with dark theme (#1e293b) matching the application's sidebar.
+ * Includes self-contained CSS via <style> tags.
+ *
+ * Props:
+ *   onClose: () => void — closes the modal
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useState } from 'react'
 
 interface HelpModalProps {

@@ -48,8 +48,11 @@ import DatasetSelector from './components/DatasetSelector'
 import CatalogueGenerator from './components/CatalogueGenerator'
 import HelpModal from './components/HelpModal'
 import WelcomeScreen from './components/WelcomeScreen'
+import LoginPage from './components/LoginPage'
+import ChangePasswordModal from './components/ChangePasswordModal'
 import { fetchDataset, previewDataset, finalizeDataset } from './api/dataset'
 import { applyTemplateRow, applyTemplateAll, fetchTemplate, fetchTemplates } from './api/templates'
+import { changePassword, verifyAuth } from './api/auth'
 
 const LOCAL_STARTER = {
   docId: 'starter',
@@ -94,6 +97,9 @@ const LOCAL_MODERN = {
   }]
 }
 
+const AUTH_TOKEN_KEY = 'catalogue_auth_token'
+const AUTH_USER_KEY = 'catalogue_auth_user'
+
 
 export default function App() {
   const { pages, setPages, setDocId, currentPage, setDatasetMeta, datasetId, datasetName, datasetRows, datasetFields, setDatasetFields } = useEditor()
@@ -118,6 +124,58 @@ export default function App() {
   const [applyingAll, setApplyingAll] = useState(false)
   const [imageField, setImageField] = useState<string | undefined>(undefined)
   const [entered, setEntered] = useState(false)
+  const [authReady, setAuthReady] = useState(false)
+  const [authUser, setAuthUser] = useState<string | null>(null)
+  const [showChangePassword, setShowChangePassword] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function bootstrapAuth() {
+      const token = localStorage.getItem(AUTH_TOKEN_KEY)
+      const savedUser = localStorage.getItem(AUTH_USER_KEY)
+      if (!token) {
+        if (!cancelled) setAuthReady(true)
+        return
+      }
+
+      axios.defaults.headers.common.Authorization = `Bearer ${token}`
+      try {
+        const res = await verifyAuth()
+        if (cancelled) return
+        setAuthUser(res.username || savedUser || 'admin')
+      } catch {
+        delete axios.defaults.headers.common.Authorization
+        localStorage.removeItem(AUTH_TOKEN_KEY)
+        localStorage.removeItem(AUTH_USER_KEY)
+        if (!cancelled) setAuthUser(null)
+      } finally {
+        if (!cancelled) setAuthReady(true)
+      }
+    }
+
+    bootstrapAuth()
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    const id = axios.interceptors.response.use(
+      (res) => res,
+      (error) => {
+        const status = error?.response?.status
+        const url = String(error?.config?.url || '')
+        if (status === 401 && !url.includes('/api/auth/login')) {
+          delete axios.defaults.headers.common.Authorization
+          localStorage.removeItem(AUTH_TOKEN_KEY)
+          localStorage.removeItem(AUTH_USER_KEY)
+          setAuthUser(null)
+          setAuthReady(true)
+        }
+        return Promise.reject(error)
+      }
+    )
+    return () => axios.interceptors.response.eject(id)
+  }, [])
 
   useEffect(() => {
     const onResize = () => {
@@ -130,10 +188,11 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (!authReady || !authUser) return
     fetchTemplates().then((tpls) => setTemplateOptions(tpls)).catch(() => { })
     // preload starter so the canvas is never blank on first load
     hydratePages(LOCAL_STARTER, 'starter')
-  }, [])
+  }, [authReady, authUser])
 
   function hydratePages(tpl: any, idFallback?: string) {
     const id = tpl?.docId || idFallback || 'unknown'
@@ -257,6 +316,38 @@ export default function App() {
     }
   }
 
+  function onLoginSuccess(data: { token: string; username: string }) {
+    localStorage.setItem(AUTH_TOKEN_KEY, data.token)
+    localStorage.setItem(AUTH_USER_KEY, data.username)
+    axios.defaults.headers.common.Authorization = `Bearer ${data.token}`
+    setAuthUser(data.username)
+    setAuthReady(true)
+  }
+
+  function logout() {
+    delete axios.defaults.headers.common.Authorization
+    localStorage.removeItem(AUTH_TOKEN_KEY)
+    localStorage.removeItem(AUTH_USER_KEY)
+    setAuthUser(null)
+    setShowChangePassword(false)
+  }
+
+  async function onChangePassword(currentPassword: string, newPassword: string) {
+    await changePassword(currentPassword, newPassword)
+  }
+
+  if (!authReady) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#475569', background: '#f8fafc' }}>
+        <div>Checking authentication…</div>
+      </div>
+    )
+  }
+
+  if (!authUser) {
+    return <LoginPage onSuccess={onLoginSuccess} />
+  }
+
   return (
     <div style={{ height: '100vh', display: 'grid', gridTemplateRows: '56px 1fr', overflow: 'hidden' }}>
       {!entered && <WelcomeScreen onEnter={() => setEntered(true)} />}
@@ -266,6 +357,12 @@ export default function App() {
       )}
       {showHelp && (
         <HelpModal onClose={() => setShowHelp(false)} />
+      )}
+      {showChangePassword && (
+        <ChangePasswordModal
+          onClose={() => setShowChangePassword(false)}
+          onSubmit={onChangePassword}
+        />
       )}
       {previewData && (
         <DatasetSelector
@@ -291,6 +388,20 @@ export default function App() {
       <Toolbar />
       <div style={{ display: 'grid', gridTemplateColumns: '220px 220px 1fr 280px', height: '100%', overflow: 'hidden' }}>
         <aside className="sidebar-dark" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+          <div style={{ padding: '10px 16px', borderBottom: '1px solid #1e293b', background: '#020617' }}>
+            <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 8 }}>
+              Signed in as <strong>{authUser}</strong>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="file" onClick={() => setShowChangePassword(true)} style={{ flex: 1, fontSize: 12, padding: '6px 8px' }}>
+                Change Password
+              </button>
+              <button className="file" onClick={logout} style={{ flex: 1, fontSize: 12, padding: '6px 8px', borderColor: '#ef4444', color: '#ef4444' }}>
+                Logout
+              </button>
+            </div>
+          </div>
+
           {/* Section 1: Template & PDF */}
           <div style={{ padding: 16, borderBottom: '1px solid #1e293b', background: '#0f172a' }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#e2e8f0', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -333,7 +444,7 @@ export default function App() {
                 title="Load a saved template from the server"
               >
                 <option value="" disabled>Load saved template...</option>
-                {templateOptions.filter(t => t.docId !== 'starter' && t.docId !== 'modern').map((t) => (
+                {(Array.isArray(templateOptions) ? templateOptions : []).filter(t => t.docId !== 'starter' && t.docId !== 'modern').map((t) => (
                   <option key={t.docId} value={t.docId}>{t.name || t.docId}</option>
                 ))}
               </select>

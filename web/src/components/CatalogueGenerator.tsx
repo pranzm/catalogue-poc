@@ -24,6 +24,7 @@ import { useState, useRef } from 'react'
 import {
   previewCatalogueHierarchy,
   createCatalogueTemplate,
+  createCatalogueTemplateFromPreview,
 } from '../api/catalogue'
 import { useEditor } from '../store/useEditor'
 import type { HierarchySummary } from '../api/catalogue'
@@ -38,6 +39,7 @@ export default function CatalogueGenerator({ onClose }: CatalogueGeneratorProps)
   const [file, setFile] = useState<File | null>(null)
   const [sheetName, setSheetName] = useState('Master')
   const [hierarchy, setHierarchy] = useState<HierarchySummary | null>(null)
+  const [previewTempId, setPreviewTempId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -55,6 +57,7 @@ export default function CatalogueGenerator({ onClose }: CatalogueGeneratorProps)
 
     setFile(selectedFile)
     setHierarchy(null)
+    setPreviewTempId(null)
     setError(null)
     setSuccess(null)
     setLoading(true)
@@ -62,6 +65,7 @@ export default function CatalogueGenerator({ onClose }: CatalogueGeneratorProps)
     try {
       const res = await previewCatalogueHierarchy(selectedFile, sheetName)
       setHierarchy(res.hierarchy)
+      setPreviewTempId(res.tempId)
       setSuccess(res.message)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to parse Excel file'
@@ -79,13 +83,16 @@ export default function CatalogueGenerator({ onClose }: CatalogueGeneratorProps)
     setSuccess(null)
 
     try {
-      const template = await createCatalogueTemplate(file, {
+      const options = {
         includeLanding,
         includeListing,
         includeDetails,
         productsPerPage,
         sheetName
-      })
+      }
+      const template = previewTempId
+        ? await createCatalogueTemplateFromPreview(previewTempId, options)
+        : await createCatalogueTemplate(file, options)
 
       // Load into editor
       setDocId(template.docId)

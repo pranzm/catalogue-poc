@@ -1,10 +1,32 @@
+# app/app/services/composer.py
 """
-PDF composer implemented with permissive-licensed libraries.
-
-Builds final PDFs from Template pages using reportlab:
-- draws page background image
-- draws image/icon items
-- draws text items with font mapping + optional Unicode fallback TTF
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    PDF COMPOSER SERVICE (Template → PDF Bytes)                ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Renders a Template model into a finished PDF using reportlab.                ║
+║                                                                               ║
+║ RENDERING PIPELINE (per page):                                                ║
+║   1. Draw the background image (full page, loaded from bg/page_N.png)       ║
+║   2. Sort items by layer (images first at layer 0, text at layer 1)         ║
+║   3. Draw image items at their positions, with optional rotation             ║
+║   4. Two-pass text rendering:                                                ║
+║      Pass A: Draw knockout rectangles (white/bg-color behind text)          ║
+║      Pass B: Draw the actual text using mapped fonts                        ║
+║   5. Handle Unicode via fallback TTF font if core fonts don't support it    ║
+║                                                                               ║
+║ FONT MAPPING:                                                                 ║
+║   PDF font names (from pdfplumber) → reportlab standard fonts               ║
+║   Example: "ArialMT" → "Helvetica", "Arial-BoldMT" → "Helvetica-Bold"      ║
+║   Unknown characters fall back to a configurable TTF (env: CATALOGUE_       ║
+║   FALLBACK_FONT).                                                            ║
+║                                                                               ║
+║ COORDINATE SYSTEM:                                                            ║
+║   Template uses top-left origin (y increases downward).                      ║
+║   reportlab uses bottom-left origin (y increases upward).                    ║
+║   This service converts: rl_y = page_height - template_y - item_height       ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 import io
@@ -411,10 +433,16 @@ def compose_pdf(tpl: Template, doc_dir: str) -> bytes:
 
         # 1) Background
         bg_rel = getattr(p, "bg", None)
-        bg_path = os.path.join(doc_dir, bg_rel) if bg_rel else None
+        # Support bg as hex color (e.g. "#f8fafc") or image path
+        bg_is_color = bg_rel and bg_rel.startswith("#") and len(bg_rel) in (4, 7, 9)
+        if bg_is_color:
+            bg_color = _parse_hex_color(bg_rel)
+            c.setFillColorRGB(bg_color[0], bg_color[1], bg_color[2])
+            c.rect(0, 0, page_w, page_h, stroke=0, fill=1)
+        bg_path = os.path.join(doc_dir, bg_rel) if (bg_rel and not bg_is_color) else None
         if bg_path and os.path.exists(bg_path):
             _draw_background(c, page_w, page_h, bg_path)
-        elif source_pdf_path is not None:
+        elif source_pdf_path is not None and not bg_is_color:
             fallback_bg = os.path.join(fallback_cache_dir, f"page_{int(getattr(p, 'pageIndex', 0))}.png")
             rendered = _render_fallback_bg(source_pdf_path, int(getattr(p, "pageIndex", 0)), fallback_bg, 150)
             if rendered and os.path.exists(rendered):
@@ -422,6 +450,28 @@ def compose_pdf(tpl: Template, doc_dir: str) -> bytes:
 
         # 2) Items sorted by layer (images under text)
         items = sorted(getattr(p, "items", []) or [], key=lambda x: (getattr(x, "layer", 0), getattr(x, "type", "text") != "image"))
+
+        # 2a-pre) Draw item background colors (bg field)
+        for it in items:
+            if getattr(it, "visible", True) is False:
+                continue
+            item_bg = getattr(it, "bg", None)
+            if not item_bg:
+                continue
+            rect = _safe_rect(
+                getattr(it, "x", 0),
+                getattr(it, "y", 0),
+                getattr(it, "w", 0),
+                getattr(it, "h", 0),
+                page_w,
+                page_h,
+            )
+            if rect is None:
+                continue
+            bg_color = _parse_hex_color(item_bg)
+            c.setFillColorRGB(bg_color[0], bg_color[1], bg_color[2])
+            y_bl = page_h - rect[1] - rect[3]
+            c.rect(rect[0], y_bl, rect[2], rect[3], stroke=0, fill=1)
 
         # 2a) Images/icons
         for it in items:

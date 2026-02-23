@@ -39,9 +39,12 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
   const fitScale = useMemo(() => containerWidth / pageModel.width, [containerWidth, pageModel.width])
   const scale = fitScale * zoom
 
+  // Detect if page bg is a color string (e.g. "#f8fafc") vs an image path
+  const pageBgIsColor = pageModel.bg && /^#[0-9a-fA-F]{3,8}$/.test(pageModel.bg)
+
   // load clean background (rendered by backend)
   useEffect(() => {
-    if (!pageModel.bg) {
+    if (!pageModel.bg || pageBgIsColor) {
       setBgImg(null)
       return
     }
@@ -49,7 +52,7 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
     im.src = `/data/${docId}/${pageModel.bg}`
     im.onload = () => setBgImg(im)
     im.onerror = () => setBgImg(null)
-  }, [docId, pageModel.pageIndex, pageModel.bg])
+  }, [docId, pageModel.pageIndex, pageModel.bg, pageBgIsColor])
 
   // cache overlay images
   useEffect(() => {
@@ -108,7 +111,7 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
         >
           {/* Background is non-interactive so it never eats clicks */}
           <Layer listening={false}>
-            <Rect x={0} y={0} width={stageW} height={stageH} fill="#fff" />
+            <Rect x={0} y={0} width={stageW} height={stageH} fill={pageBgIsColor ? pageModel.bg : '#fff'} />
             {bgImg && <KImage image={bgImg} x={0} y={0} width={stageW} height={stageH} />}
           </Layer>
 
@@ -147,8 +150,12 @@ export default function PageCanvas({ pageModel, containerWidth }: Props) {
                       setItemSize(pageModel.pageIndex, it.id, newW, newH)
                     }}
                   >
-                    {/* Invisible hit area ensures easy selection */}
-                    <Rect x={0} y={0} width={w} height={h} fill="rgba(0,0,0,0.001)" />
+                    {/* Item background color (if set) */}
+                    {it.bg ? (
+                      <Rect x={0} y={0} width={w} height={h} fill={it.bg} />
+                    ) : (
+                      <Rect x={0} y={0} width={w} height={h} fill="rgba(0,0,0,0.001)" />
+                    )}
 
                     {selected && (
                       <Rect x={-2} y={-2} width={w + 4} height={h + 4} stroke="#4f46e5" dash={[6, 4]} strokeWidth={1} />

@@ -1,3 +1,27 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * Inspector.tsx — Property Editing Panel
+ * ═══════════════════════════════════════════════════════════════════════
+ * Displays an editing panel for the currently selected canvas item.
+ *
+ * For TEXT items:
+ *   - Editable textarea for content (with auto-resize logic)
+ *   - Width/Height number inputs
+ *   - Delete button
+ *
+ * For IMAGE items:
+ *   - "Replace Image" file input (uploads via POST /api/asset/{docId})
+ *   - Width/Height number inputs
+ *   - Delete button
+ *
+ * Auto-Resize Logic (text):
+ *   When the user types, the component measures text width using a
+ *   hidden canvas. If text fits horizontally, it expands width.
+ *   If it hits the page edge, it wraps and expands height instead.
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import axios from 'axios'
 import { useEditor } from '../store/useEditor'
 

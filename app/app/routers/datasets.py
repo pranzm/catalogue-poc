@@ -1,3 +1,45 @@
+# app/app/routers/datasets.py
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                 DATASETS ROUTER (Excel Import & Catalogue Generation)        ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ This is the largest router in the application. It handles TWO major          ║
+║ workflows:                                                                    ║
+║                                                                               ║
+║ WORKFLOW 1: Excel Dataset Import (Preview → Select → Finalize)               ║
+║   POST /api/dataset/preview                                                   ║
+║     → Fast preview of Excel rows (read_only=True, no images)                 ║
+║   POST /api/dataset/finalize                                                  ║
+║     → Full import with image extraction (read_only=False)                    ║
+║   POST /api/dataset/{doc_id}                                                  ║
+║     → Legacy single-step import (slow, kept for backwards compatibility)     ║
+║   GET  /api/dataset                                                           ║
+║     → List all datasets                                                      ║
+║   GET  /api/dataset/{id}                                                      ║
+║     → Get a specific dataset's fields and rows                               ║
+║   DELETE /api/dataset/{id}/row/{idx}                                          ║
+║     → Delete a single row from a dataset                                     ║
+║                                                                               ║
+║ WORKFLOW 2: Catalogue Generation (Excel → Multi-page PDF)                    ║
+║   POST /api/catalogue/hierarchy                                               ║
+║     → Preview the category tree from an Excel Master file                    ║
+║   POST /api/catalogue/generate                                                ║
+║     → Generate and download a complete catalogue PDF                         ║
+║   POST /api/catalogue/template                                                ║
+║     → Generate an editable template (JSON) for the canvas editor             ║
+║   POST /api/catalogue/template-from-preview/{temp_id}                         ║
+║     → Faster: reuse the temp file from /catalogue/hierarchy                  ║
+║                                                                               ║
+║ KEY ARCHITECTURE DECISION:                                                    ║
+║   The two-phase import (preview → finalize) solves a performance problem:    ║
+║   openpyxl's read_only=False mode (needed for images) is SLOW for large      ║
+║   files. The preview uses read_only=True for speed, then finalize uses       ║
+║   read_only=False only for the selected rows.                                ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+
 from typing import Any, Dict, List, Optional
 import logging
 from io import BytesIO
@@ -12,21 +54,45 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Query, Body
 from fastapi.responses import Response
 from openpyxl import load_workbook
 
+# Database CRUD for datasets
 from app.services.db import save_dataset, list_datasets, get_dataset, save_template_record, update_dataset_rows
+
+# Field extraction from templates (for /api/fields/{doc_id} endpoint)
 from app.services.fields import extract_fields
+
+# Storage utilities for saving uploaded assets and managing doc directories
 from app.services.storage import save_asset, load_template, new_doc_id, ensure_doc_dir, asset_dir, save_template
+
+# Catalogue hierarchy parser and page generator
 from app.services.category_parser import parse_excel_hierarchy, get_hierarchy_summary
 from app.services.page_templates import generate_catalogue_template
+
+# PDF composer for the /catalogue/generate endpoint
 from app.services.composer import compose_pdf
 
+# All routes prefixed with /api and tagged for OpenAPI docs grouping
 router = APIRouter(prefix="/api", tags=["datasets"])
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# HELPER FUNCTIONS
+# These are used internally by the workbook parser to normalize and validate
+# Excel cell data before storing it as dataset rows.
+# ═══════════════════════════════════════════════════════════════════════════════
+
 def _normalize_cell(v: Any) -> str:
+    """
+    Convert any Excel cell value to a clean string.
+
+    Handles:
+    - None → empty string
+    - Numbers → string (integers without decimal point)
+    - Strings → stripped whitespace
+    """
     if v is None:
         return ""
     if isinstance(v, (int, float)):
-        # keep integers clean
+        # Keep integers clean: 42.0 → "42" instead of "42.0"
         if float(v).is_integer():
             return str(int(v))
         return str(v)
@@ -34,15 +100,36 @@ def _normalize_cell(v: Any) -> str:
 
 
 def _normalize_key(k: str) -> str:
+    """
+    Normalize a column header into a snake_case key for consistent matching.
+
+    Examples:
+      "Product  Name"  → "product_name"
+      "SAP CODE"       → "sap_code"
+      "MRP (ROI)"      → "mrp_roi"
+    """
     # Collapse multiple non-alphanumeric chars into single underscore
-    # e.g. "Product  Name" -> "product_name"
     return re.sub(r'[^a-z0-9]+', '_', (k or "").strip().lower()).strip('_')
 
 
 def _has_product_data(row_dict: Dict[str, str], strict: bool = True) -> bool:
-    """Check if a row has valid product data. In strict mode, requires a price field."""
+    """
+    Check if a row has valid product data (used to filter out empty/header rows).
+
+    Two modes:
+      Strict (default): Requires (product name OR code) AND a price field.
+                         This avoids importing rows that are just labels.
+      Loose:            Only requires 3+ non-empty cells.
+                         Used as a fallback if strict returns 0 rows.
+
+    Args:
+        row_dict: Column name → cell value mapping for one row
+        strict: If True, requires price field to be present
+    """
+    # Normalize all keys for case-insensitive matching
     norm = { _normalize_key(k): v for k, v in row_dict.items() if v }
     
+    # Define sets of common column names for each category
     product_keys = {"product_type", "product", "product_name", "name", "item_name", "item", "description_1"}
     code_keys = {"sap_code", "final_code", "master_code", "code", "model_no", "model", "sku"}
     price_keys = {"mrp", "price", "mrp_roi", "mrp_south", "cost"}
@@ -65,9 +152,37 @@ def _has_product_data(row_dict: Dict[str, str], strict: bool = True) -> bool:
 
 def _parse_workbook(doc_id: str, wb, selected_indices: Optional[List[int]] = None, skip_hyperlinks: bool = False) -> Dict[str, List[Dict[str, str]]]:
     """
-    Parse workbook to extract rows.
-    - skip_hyperlinks=True: Fast mode for preview (skip slow hyperlink extraction)
-    - skip_hyperlinks=False: Full mode for finalize (extract hyperlinks for image URLs)
+    Core workbook parser — extracts rows and embedded images from an Excel sheet.
+
+    This function is called in two different modes, optimized for performance:
+
+    FAST MODE (preview): skip_hyperlinks=True
+      - Uses values_only=True for fast iteration (no cell object overhead)
+      - Skips hyperlink extraction (image URLs from cell links)
+      - Returns lightweight rows for the DatasetSelector UI
+
+    FULL MODE (finalize): skip_hyperlinks=False
+      - Uses full cell objects to access hyperlinks
+      - Extracts embedded images from worksheet._images
+      - Saves images to data/{doc_id}/assets/
+      - Maps images to their corresponding rows
+
+    Algorithm:
+      1. Read all rows (fast or full mode)
+      2. Find the header row (heuristic: 10+ non-empty strings OR header keywords)
+      3. Extract data rows, normalizing cell values
+      4. Strict filter: keep rows with product/code + price fields
+         (falls back to loose filter if strict returns 0)
+      5. Extract and map embedded images (full mode only)
+
+    Args:
+        doc_id: Document ID for saving extracted image assets
+        wb: openpyxl Workbook object
+        selected_indices: Optional list of row indices to include
+        skip_hyperlinks: If True, use fast mode (no images/hyperlinks)
+
+    Returns:
+        Dict with 'fields' (column names) and 'rows' (list of row dicts)
     """
     t0 = time.time()
     print(f"[TIMING] _parse_workbook started for doc {doc_id} (skip_hyperlinks={skip_hyperlinks})", flush=True)
@@ -276,17 +391,61 @@ def _parse_workbook(doc_id: str, wb, selected_indices: Optional[List[int]] = Non
     return {"fields": headers, "rows": data_rows}
 
 
-# --- Selective Import Extensions ---
-# IMPORTANT: These routes MUST be defined BEFORE /dataset/{doc_id} because FastAPI matches routes in order!
+# ═══════════════════════════════════════════════════════════════════════════════
+# SELECTIVE IMPORT ENDPOINTS (Preview → Select → Finalize)
+# ═══════════════════════════════════════════════════════════════════════════════
+# IMPORTANT: These routes MUST be defined BEFORE /dataset/{doc_id} because
+# FastAPI matches routes in order. If /dataset/{doc_id} came first, requests
+# to /dataset/preview and /dataset/finalize would be caught by it
+# (treating "preview" and "finalize" as doc_id strings).
 
 class FinalizeRequest(BaseModel):
-    tempId: str
-    docId: str
-    name: str = "excel-import"
-    selectedIndices: Optional[List[int]] = None
+    """Request body for the finalize step of selective import."""
+    tempId: str              # UUID of the temp Excel file saved during preview
+    docId: str               # Document ID to associate the dataset with
+    name: str = "excel-import"  # Human-readable name for the dataset
+    selectedIndices: Optional[List[int]] = None  # Which rows the user selected
 
+# Temporary directory for storing Excel files between preview and finalize
 TEMP_DIR = Path("data/temp")
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _create_catalogue_template_from_excel_path(
+    excel_path: str,
+    include_landing: bool = True,
+    include_listing: bool = True,
+    include_details: bool = True,
+    products_per_page: int = 6,
+    sheet_name: str = "Master",
+):
+    """
+    Shared implementation for catalogue template generation.
+    Uses a persistent doc folder so extracted assets are available in the editor.
+    """
+    doc_id = new_doc_id()
+    ensure_doc_dir(doc_id)
+    assets_path = asset_dir(doc_id)
+
+    hierarchy = parse_excel_hierarchy(
+        excel_path,
+        sheet_name=sheet_name,
+        asset_dir=assets_path,
+    )
+
+    if not hierarchy.categories:
+        raise HTTPException(400, "No categories found in Excel file")
+
+    template = generate_catalogue_template(
+        hierarchy=hierarchy,
+        include_landing=include_landing,
+        include_listing=include_listing,
+        include_details=include_details,
+        products_per_listing_page=products_per_page,
+    )
+    template.docId = doc_id
+    save_template(doc_id, template)
+    return template
 
 @router.post("/dataset/preview")
 async def preview_dataset(doc_id: str, file: UploadFile = File(...)):
@@ -356,6 +515,9 @@ async def finalize_dataset(req: FinalizeRequest):
 
 
 # --- Legacy Full Upload Endpoint (slow for large files) ---
+# This is the original single-step import. It reads the entire Excel file
+# with read_only=False (which is slow) and extracts images immediately.
+# Kept for backwards compatibility. Prefer the preview → finalize flow.
 @router.post("/dataset/{doc_id}")
 async def upload_dataset(doc_id: str, file: UploadFile = File(...), name: str = Query(default="excel-import")):
     print(f"[TIMING] >>>>>>> OLD UPLOAD ENDPOINT CALLED for {file.filename} <<<<<<", flush=True)
@@ -381,11 +543,13 @@ async def upload_dataset(doc_id: str, file: UploadFile = File(...), name: str = 
 
 @router.get("/dataset")
 async def list_all_datasets(doc_id: Optional[str] = None):
+    """List all saved datasets, optionally filtered by document ID."""
     return {"datasets": list_datasets(doc_id)}
 
 
 @router.get("/dataset/{dataset_id}")
 async def get_dataset_details(dataset_id: int):
+    """Retrieve a specific dataset by ID, including all fields and rows."""
     ds = get_dataset(dataset_id)
     if not ds:
         raise HTTPException(404, "dataset not found")
@@ -394,14 +558,16 @@ async def get_dataset_details(dataset_id: int):
 
 @router.get("/fields/{doc_id}")
 async def list_template_fields(doc_id: str):
+    """Extract field names from a template's items (used for field mapping UI)."""
     tpl = load_template(doc_id)
     fields = extract_fields(tpl)
-    save_template_record(doc_id, tpl)  # ensure persisted
+    save_template_record(doc_id, tpl)  # Ensure persisted to SQLite
     return {"docId": doc_id, "fields": fields}
 
 
 @router.delete("/dataset/{dataset_id}/row/{row_index}")
 async def delete_dataset_row(dataset_id: int, row_index: int):
+    """Delete a single row from a dataset (used by DatasetManager component)."""
     ds = get_dataset(dataset_id)
     if not ds:
         raise HTTPException(404, "Dataset not found")
@@ -415,9 +581,12 @@ async def delete_dataset_row(dataset_id: int, row_index: int):
     return {"status": "ok", "rows": len(rows)}
 
 
-# ============================================================================
-# Catalogue Generation Endpoints
-# ============================================================================
+# ═══════════════════════════════════════════════════════════════════════════════
+# CATALOGUE GENERATION ENDPOINTS
+# These endpoints power the "Generate Catalogue" wizard (CatalogueGenerator.tsx).
+# They use the category_parser and page_templates services to create multi-page
+# catalogue documents from Excel "Master" files.
+# ═══════════════════════════════════════════════════════════════════════════════
 
 class CatalogueGenerateRequest(BaseModel):
     """Request body for catalogue generation."""
@@ -559,42 +728,21 @@ async def create_catalogue_template(
     
     temp_path = None
     try:
-        # 1. Create a new persistent Document ID (for images/template)
-        doc_id = new_doc_id()
-        ensure_doc_dir(doc_id)
-        assets_path = asset_dir(doc_id) # /data/docId/assets
-        
-        # 2. Save uploaded Excel to temp (needed for openpyxl)
+        # Save uploaded Excel to temp (needed for openpyxl)
         temp_id = str(uuid.uuid4())
         temp_path = TEMP_DIR / f"{temp_id}_catalogue.xlsx"
         content = await file.read()
         with open(temp_path, "wb") as f:
             f.write(content)
-            
-        # 3. Parse hierarchy (extracting images to PERMANENT assets dir)
-        hierarchy = parse_excel_hierarchy(
-            str(temp_path), 
-            sheet_name=sheet_name, 
-            asset_dir=assets_path
-        )
-        
-        if not hierarchy.categories:
-            raise HTTPException(400, "No categories found in Excel file")
-            
-        # 4. Generate Template Model
-        template = generate_catalogue_template(
-            hierarchy=hierarchy,
+
+        return _create_catalogue_template_from_excel_path(
+            str(temp_path),
             include_landing=include_landing,
             include_listing=include_listing,
             include_details=include_details,
-            products_per_listing_page=products_per_page,
+            products_per_page=products_per_page,
+            sheet_name=sheet_name,
         )
-        
-        # 5. Assign the real Doc ID and Save
-        template.docId = doc_id
-        save_template(doc_id, template)
-        
-        return template
         
     except HTTPException:
         raise
@@ -604,6 +752,38 @@ async def create_catalogue_template(
     finally:
         if temp_path and temp_path.exists():
             os.remove(temp_path)
+
+
+@router.post("/catalogue/template-from-preview/{temp_id}")
+async def create_catalogue_template_from_preview(
+    temp_id: str,
+    include_landing: bool = Query(default=True),
+    include_listing: bool = Query(default=True),
+    include_details: bool = Query(default=True),
+    products_per_page: int = Query(default=6),
+    sheet_name: str = Query(default="Master"),
+):
+    """
+    Faster path for the Generate Catalogue wizard:
+    reuse the temp Excel file created during `/catalogue/hierarchy` preview.
+    """
+    temp_path = TEMP_DIR / f"{temp_id}_hierarchy.xlsx"
+    if not temp_path.exists():
+        raise HTTPException(404, "Preview file not found or expired. Please upload again.")
+    try:
+        return _create_catalogue_template_from_excel_path(
+            str(temp_path),
+            include_landing=include_landing,
+            include_listing=include_listing,
+            include_details=include_details,
+            products_per_page=products_per_page,
+            sheet_name=sheet_name,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.exception("Template generation from preview failed")
+        raise HTTPException(500, f"Failed to generate template from preview: {e}")
 
 
 @router.get("/catalogue/template-preview/{temp_id}")

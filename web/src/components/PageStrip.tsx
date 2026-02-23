@@ -1,3 +1,22 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * PageStrip.tsx — Page Thumbnail Navigation Sidebar
+ * ═══════════════════════════════════════════════════════════════════════
+ * Renders a vertical strip of page thumbnails in the left sidebar.
+ * Users can:
+ *   - Click a thumbnail to navigate to that page on the canvas
+ *   - Check/uncheck pages for selective export
+ *   - Select All / Clear selection
+ *
+ * Thumbnail Rendering Strategy:
+ *   - For uploaded PDFs: renders actual PDF pages using pdfjs-dist
+ *   - For generated templates (starter, catalogue_*): draws a simplified
+ *     canvas preview of the template items (text as text, images as gray boxes)
+ *   - Falls back to template preview if PDF loading fails
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useEffect, useState } from 'react'
 import { useEditor } from '../store/useEditor'
 import * as pdfjs from 'pdfjs-dist'

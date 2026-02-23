@@ -1,7 +1,33 @@
 # app/app/services/fields.py
+"""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    FIELD EXTRACTION & ROW APPLICATION SERVICE                 ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Bridges Excel data and templates. Provides utilities to:                      ║
+║                                                                               ║
+║   1. extract_fields(): List all editable fields from a template              ║
+║   2. apply_row_to_template(): Replace text/image items with row values       ║
+║   3. build_template_for_rows(): Duplicate template for every data row        ║
+║                                                                               ║
+║ KEY CONCEPT: "Field Mapping"                                                  ║
+║   Template items have IDs like "SAP CODE", "Product Type", "MRP ROI".        ║
+║   Excel columns have headers like "SAP Code", "Product Name", "MRP Roi".    ║
+║   This service normalizes both (lowercase, underscored) and matches them.    ║
+║   Example: item.id="SAP CODE" matches column "sap_code" → item gets the    ║
+║   cell value from that column as its content.                                ║
+║                                                                               ║
+║ STARTER TEMPLATE OPTIMIZATION:                                                ║
+║   build_template_for_rows() packs multiple product rows onto a single page  ║
+║   for the "starter" template (stacking them vertically) to avoid generating  ║
+║   hundreds of single-product pages for large datasets.                       ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+"""
+
 import re
 from copy import deepcopy
-from typing import Dict, Iterable, List, Tuple, Optional
+from typing import Any, Dict, Iterable, List, Tuple, Optional
 import math
 
 from app.models.template import Template
@@ -104,20 +130,30 @@ def _apply_image_mappings(
             val = row.get("embedded_image") or row_norm.get("embedded_image")
 
         # 3) Common URL/image columns in customer sheets
+        #    Ordered by likelihood of containing actual image paths/URLs.
         if not val:
-            val = _pick(
-                row_norm,
-                "image in catalogue",
-                "image_in_catalogue",
-                "catalogue_location",
+            for candidate_key in (
                 "final_image_high_res_link",
+                "image_in_catalogue",
+                "image in catalogue",
                 "image",
-                "image url",
                 "image_url",
+                "image url",
                 "photo",
                 "product_image",
                 "picture",
-            )
+                "catalogue_location",
+            ):
+                cval = _pick(row_norm, candidate_key)
+                if cval:
+                    cstr = str(cval).strip()
+                    # Accept if it looks like a file path, asset ref, or URL
+                    if (cstr.startswith("assets/")
+                        or cstr.startswith("http://")
+                        or cstr.startswith("https://")
+                        or ("." in cstr and "/" not in cstr)):
+                        val = cstr
+                        break
 
         if val:
             sval = str(val)
@@ -142,8 +178,11 @@ def apply_row_to_template(
 ) -> Template:
     """
     Return a new Template with text fields replaced by values from the row.
-    Matching is case-insensitive and normalized (alnum/underscore) on the text content vs column names.
+    Matching is case-insensitive and normalized (alnum/underscore) on item IDs/content vs column names.
     If no explicit matches are found, fall back to filling text items in order using row column order.
+
+    Template item IDs are designed to match common Excel column names directly
+    (e.g. "Product Type" matches column "Product Type", "MRP ROI" matches "MRP ROI").
     """
     doc_id = doc_id or getattr(tpl, "docId", None) or getattr(tpl, "doc_id", None)
     data = tpl.model_dump() if hasattr(tpl, "model_dump") else tpl.dict()
@@ -151,68 +190,13 @@ def apply_row_to_template(
     ordered_cols = list(row.items())
     row_norm = { _normalize(k): v for k, v in row.items() }
 
-    # Special mapping for starter template IDs
-    starter_content: Dict[str, str] = {}
-    image_url = None
-    if doc_id == "starter":
-        title = _pick(row_norm, "product_type", "product", "product title", "title") or ""
-        subtitle = _pick(row_norm, "category", "sub category", "range") or ""
-        desc = _pick(row_norm, "description", "desc", "details") or ""
-        price = _pick(row_norm, "mrp_roi", "mrp south", "mrp", "price") or ""
-        cta = _pick(row_norm, "sap code", "code", "final code", "master code") or ""
-        # User requested to ignore "final image high res link" to avoid slow downloads
-        image_url = _pick(row_norm, "image in catalogue", "image", "image url", "catalogue_location")
-        # If a specific image field is requested, take its value (assetId or filename)
-        if image_field:
-            val = row.get(image_field) or row_norm.get(_normalize(image_field))
-            if val:
-                image_url = str(val)
-        starter_content = {
-            "title": title,
-            "subtitle": subtitle,
-            "desc": desc,
-            "price": price,
-            "cta": cta,
-            "image_url": image_url or "",
-        }
-
     for p in data.get("pages", []):
         items_raw = p.get("items", [])
 
-        # If starter: map known IDs directly
-        replaced = 0
-        if starter_content:
-            mapped: List[Dict] = []
-            for it in items_raw:
-                if it.get("type") == "text" and it.get("id") in starter_content and starter_content.get(it.get("id")):
-                    updated = dict(it)
-                    updated["content"] = starter_content[it["id"]]
-                    mapped.append(updated)
-                    replaced += 1
-                elif it.get("type") == "image" and it.get("id") in ("image", "embedded_image"):
-                    updated = dict(it)
-                    # embedded image already present
-                    emb = row.get("embedded_image")
-                    if emb:
-                        updated["assetId"] = emb
-                    elif starter_content.get("image_url"):
-                        img_val = starter_content["image_url"]
-                        # If already an asset or filename, set directly
-                        if img_val.startswith("assets/") or ("/" not in img_val and "." in img_val):
-                            updated["assetId"] = img_val
-                        elif download_asset:
-                            asset_rel = download_asset(img_val)
-                            if asset_rel:
-                                updated["assetId"] = asset_rel
-                    mapped.append(updated)
-                else:
-                    mapped.append(it)
-            items_raw = mapped
+        # Match text items to row columns by normalized ID or content
+        items, replaced = _apply_row_to_text_items(items_raw, row)
 
-        items, matched = _apply_row_to_text_items(items_raw, row)
-        replaced += matched
-
-        # fallback: sequentially fill text items if nothing matched by key
+        # Fallback: sequentially fill text items if nothing matched by key
         if replaced == 0 and ordered_cols:
             items_filled = []
             col_iter = iter(ordered_cols)
@@ -229,7 +213,7 @@ def apply_row_to_template(
                 items_filled.append(it)
             items = items_filled
 
-        # Always apply generic image mapping (modern flow was skipping images when text fields matched).
+        # Always apply generic image mapping for all templates
         items = _apply_image_mappings(items, row, row_norm, download_asset=download_asset, image_field=image_field)
 
         pages.append({**p, "items": items})

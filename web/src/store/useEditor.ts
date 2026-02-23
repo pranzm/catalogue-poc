@@ -26,6 +26,7 @@ export type Item = {
   x: number; y: number; w: number; h: number
   rotation?: number; layer?: number
   content?: string; fontFamily?: string; fontSize?: number; color?: string
+  bg?: string
   assetId?: string
   lockToTemplate?: boolean
   constraints?: { movable: boolean; resizable: boolean; replaceable: boolean }

@@ -1,3 +1,29 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * DatasetSelector.tsx — Row Selection Modal (Phase 2 of Import)
+ * ═══════════════════════════════════════════════════════════════════════
+ * Shown after the Excel preview step (POST /api/dataset/preview).
+ * Displays a table of parsed rows so the user can select which ones
+ * to import. Only selected rows are sent to the finalize endpoint,
+ * which does the slower full parsing (with image extraction).
+ *
+ * Table columns:
+ *   - Checkbox (select/deselect)
+ *   - Row number
+ *   - Product (fuzzy match: product_name, name, description, etc.)
+ *   - SKU/Code (sap_code, final_code, etc.)
+ *   - Price (mrp, price, etc.)
+ *   - Image status (Has URL / Embedded?)
+ *
+ * Props:
+ *   rows: any[]  — preview rows from the backend
+ *   onCancel: () => void
+ *   onConfirm: (selectedIndices: number[]) => void
+ *   isFinalizing: boolean  — shows spinner while finalize is running
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useState } from 'react'
 
 type Props = {

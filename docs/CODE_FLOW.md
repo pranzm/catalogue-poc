@@ -11,8 +11,9 @@
 1. [System Overview](#system-overview)
 2. [Flow 1: PDF Upload → Parse → Edit → Export](#flow-1-pdf-pipeline)
 3. [Flow 2: Excel → Catalogue Generation](#flow-2-excel-catalogue-generation)
-4. [Frontend Component Lifecycle](#frontend-component-lifecycle)
-5. [API Endpoint Reference](#api-endpoint-reference)
+4. [Flow 3: Authentication](#flow-3-authentication)
+5. [Frontend Component Lifecycle](#frontend-component-lifecycle)
+6. [API Endpoint Reference](#api-endpoint-reference)
 
 ---
 
@@ -23,15 +24,21 @@ The application follows a **three-tier architecture** with clear separation betw
 ```mermaid
 flowchart TB
     subgraph Frontend["Frontend (React + Vite)"]
-        WS[WelcomeScreen.tsx] --> App[App.tsx]
+        Login[LoginPage.tsx] --> App[App.tsx]
+        WS[WelcomeScreen.tsx] --> App
         App --> Canvas[PageCanvas.tsx]
         App --> Strip[PageStrip.tsx]
         App --> Inspector[Inspector.tsx]
         App --> CatGen[CatalogueGenerator.tsx]
+        App --> DSelector[DatasetSelector.tsx]
+        App --> DManager[DatasetManager.tsx]
+        App --> HelpMod[HelpModal.tsx]
+        App --> ChgPwd[ChangePasswordModal.tsx]
         App --> Store[(Zustand Store)]
     end
     
     subgraph API["Backend API (FastAPI)"]
+        Auth["/api/auth"]
         Upload["/api/upload"]
         Parse["/api/parse"]
         Export["/api/export"]
@@ -66,6 +73,7 @@ flowchart TB
 | Backend Start | `app/app/main.py` | Initializes FastAPI, registers routers |
 | PDF Upload | `app/app/routers/upload.py` | Receives PDF, allocates docId |
 | Catalogue Gen | `app/app/routers/datasets.py` | Handles `/api/catalogue/*` endpoints |
+| Authentication | `app/app/routers/auth.py` | Login, verify, change password |
 
 ---
 
@@ -300,6 +308,53 @@ def generate_catalogue_template(hierarchy):
 
 ---
 
+## Flow 3: Authentication
+
+### Login → JWT Token → Protected Routes
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User
+    participant Login as LoginPage.tsx
+    participant App as App.tsx
+    participant API as FastAPI
+    participant Auth as auth.py (service)
+    participant DB as SQLite
+    
+    Note over User,DB: INITIAL LOGIN
+    User->>Login: Enter username + password
+    Login->>API: POST /api/auth/login
+    API->>Auth: verify_password(username, password)
+    Auth->>DB: SELECT password_hash WHERE username=...
+    Auth->>Auth: bcrypt.checkpw(password, hash)
+    Auth-->>API: JWT token (8-hour expiry)
+    API-->>Login: { token, username }
+    Login->>App: onSuccess({ token, username })
+    App->>App: localStorage.setItem("token", token)
+    App->>App: axios.defaults.headers.Authorization = "Bearer {token}"
+    
+    Note over User,DB: ON PAGE RELOAD
+    App->>API: GET /api/auth/verify (Bearer token)
+    API->>Auth: decode_token(token)
+    Auth-->>API: { ok: true, username }
+    App->>App: Show main editor (skip login)
+```
+
+### Code Walkthrough
+
+#### Auth Service (`services/auth.py`)
+
+```python
+# JWT token lifecycle:
+# 1. create_token(username) → Signs {sub: username, exp: now+8h} with SECRET_KEY
+# 2. decode_token(token) → Verifies signature and expiry, returns username
+# 3. verify_password(username, password) → Checks bcrypt hash from SQLite
+# 4. require_auth dependency → Extracts Bearer token from request headers
+```
+
+---
+
 ## Frontend Component Lifecycle
 
 ### State Management with Zustand
@@ -343,6 +398,11 @@ flowchart LR
 | **PageCanvas.tsx** | pages[currentPage], selection, zoom | updateItem, setSelection | Canvas editor (Konva) |
 | **Inspector.tsx** | pages, selection | updateItem | Property editing panel |
 | **WelcomeScreen.tsx** | - | - | Landing page (pure UI) |
+| **LoginPage.tsx** | - | - | Login form, calls auth API |
+| **ChangePasswordModal.tsx** | - | - | Password change form |
+| **DatasetSelector.tsx** | - | - | Row selection modal |
+| **DatasetManager.tsx** | - | - | Row deletion modal |
+| **HelpModal.tsx** | - | - | Help/documentation |
 | **CatalogueGenerator.tsx** | - | setPages | Excel wizard, API calls |
 
 ### User Interaction Flow
@@ -384,6 +444,14 @@ sequenceDiagram
 |----------|--------|-------|--------|---------|
 | `/api/catalogue/hierarchy` | POST | Excel file | Hierarchy preview | `datasets.py` → `category_parser.py` |
 | `/api/catalogue/template` | POST | Excel + options | Full template | `datasets.py` → `page_templates.py` |
+
+### Authentication
+
+| Endpoint | Method | Input | Output | Handler |
+|----------|--------|-------|--------|---------|
+| `/api/auth/login` | POST | `{ username, password }` | `{ token, username }` | `routers/auth.py` → `auth.py` |
+| `/api/auth/verify` | GET | Bearer token | `{ ok, username }` | `routers/auth.py` |
+| `/api/auth/change-password` | POST | `{ currentPassword, newPassword }` | `{ ok }` | `routers/auth.py` |
 
 ### Data Management
 
@@ -433,6 +501,7 @@ web/src/
     ├── catalogue.ts     # Catalogue API client
     ├── dataset.ts       # Dataset API client
     ├── export.ts        # Export API client
+    ├── auth.ts          # Authentication API client
     └── templates.ts     # Templates API client
 ```
 

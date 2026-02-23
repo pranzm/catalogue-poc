@@ -1,3 +1,23 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * Toolbar.tsx — Top Navigation Bar
+ * ═══════════════════════════════════════════════════════════════════════
+ * Renders the main toolbar at the top of the application with:
+ *   - Zoom controls (slider + buttons)
+ *   - Page navigation (Prev/Next + page indicator)
+ *   - Dataset toggle ("Rebuild from dataset" checkbox)
+ *   - Export buttons (Export Selected/Current, Export All)
+ *
+ * Export Modes:
+ *   - "Export Selected/Current": exports only checked pages (from PageStrip)
+ *     or the current page if none are checked
+ *   - "Export All": exports all pages in the document
+ *   - If "Rebuild from dataset" is checked, the backend re-generates
+ *     pages from the linked dataset before composing the PDF
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useEditor } from '../store/useEditor'
 import { exportPdf } from '../api/export'
 
@@ -8,7 +28,7 @@ export default function Toolbar() {
   const onExportSelected = async () => {
     if (!docId) return
     const pagesToExport = selectedPages.length ? selectedPages : [currentPage]
-    await exportPdf(docId, { docId, pages }, { pages: pagesToExport, datasetId: useDataset ? datasetId : undefined })
+    await exportPdf(docId, { docId, pages }, { selectedPages: pagesToExport, datasetId: useDataset ? datasetId : undefined })
   }
 
   const onExportAll = async () => {

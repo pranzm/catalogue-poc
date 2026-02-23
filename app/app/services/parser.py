@@ -1,11 +1,29 @@
+# app/app/services/parser.py
 """
-PDF parser service implemented with permissive-licensed libraries.
-
-Pipeline:
-1. Render each PDF page to a PIL image via pypdfium2.
-2. Extract text words + image boxes via pdfplumber.
-3. Build a clean background image by whitening extracted text/image boxes.
-4. Save extracted image crops as editable assets and return a Template model.
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    PDF PARSER SERVICE (PDF → Editable Template)               ║
+╠══════════════════════════════════════════════════════════════════════════════╣
+║ Converts an uploaded PDF into an editable Template model.                     ║
+║                                                                               ║
+║ PIPELINE:                                                                     ║
+║   1. Render each PDF page to a PIL image via pypdfium2 (at BG_DPI)          ║
+║   2. Extract text words + image bounding boxes via pdfplumber                ║
+║   3. Build a clean background image by whitening extracted text/image        ║
+║      regions (so the canvas can overlay editable elements on a clean bg)     ║
+║   4. Crop and save extracted images as individual assets                     ║
+║   5. Create ItemModel objects for each text span and image                   ║
+║   6. Return a Template model with all pages ready for the canvas editor     ║
+║                                                                               ║
+║ LIBRARIES USED:                                                               ║
+║   - pypdfium2: Renders PDF pages to high-resolution images (permissive)     ║
+║   - pdfplumber: Extracts text words with position, font, size, color        ║
+║   - Pillow (PIL): Image manipulation for backgrounds and crops              ║
+║                                                                               ║
+║ ENV VARS:                                                                     ║
+║   CATALOGUE_BG_DPI: Resolution for background rendering (default: 150)      ║
+║                                                                               ║
+║ OWNER: pranz.m(pranjalMedhi)                                                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 import os

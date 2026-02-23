@@ -36,11 +36,13 @@
 from typing import Dict, List, Optional, Any, Tuple
 from pathlib import Path
 from pydantic import BaseModel, Field
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import openpyxl
 from openpyxl.drawing.image import Image
 import uuid
 import urllib.request
 from urllib.parse import urlparse
+import os
 
 
 class ProductData(BaseModel):
@@ -232,7 +234,8 @@ def _download_image_to_assets(url: str, asset_dir: Path) -> Optional[str]:
         suffix = Path(parsed.path).suffix or ".png"
         out_name = f"img_{uuid.uuid4().hex[:8]}{suffix}"
         out_path = asset_dir / out_name
-        with urllib.request.urlopen(u, timeout=12) as resp:
+        timeout_s = float(os.environ.get("CATALOGUE_REMOTE_IMAGE_TIMEOUT_SEC", "4"))
+        with urllib.request.urlopen(u, timeout=timeout_s) as resp:
             out_path.write_bytes(resp.read())
         return f"assets/{out_name}"
     except Exception:
@@ -244,6 +247,7 @@ def parse_excel_hierarchy(
     sheet_name: str = "Master",
     use_data_only: bool = True,
     asset_dir: Optional[str] = None,
+    download_remote_images: bool = True,
 ) -> CatalogueHierarchy:
     """
     Parse Excel file and extract catalogue hierarchy.
@@ -285,6 +289,13 @@ def parse_excel_hierarchy(
     
     # Build hierarchy
     categories: Dict[str, Category] = {}
+    subcategory_index: Dict[str, Dict[str, SubCategory]] = {}
+    cat_idx = _first_col(col_map, "category")
+    subcat_idx = _first_col(col_map, "sub_category", "subcategory", "sub_categories", "sub_category_name")
+    if cat_idx is None or subcat_idx is None:
+        wb.close()
+        raise ValueError("Could not locate Category/Sub Category columns in header row")
+
     # Extract images if asset_dir is provided
     row_images = {}
     assets_path: Optional[Path] = None
@@ -292,6 +303,8 @@ def parse_excel_hierarchy(
         assets_path = Path(asset_dir)
         assets_path.mkdir(parents=True, exist_ok=True)
         row_images = _extract_images(ws, assets_path)
+    image_url_cache: Dict[str, Optional[str]] = {}
+    pending_remote_images: List[Tuple[ProductData, str]] = []
 
     total_products = 0
     
@@ -306,11 +319,6 @@ def parse_excel_hierarchy(
         current_row_idx += 1
         
         # Get category and subcategory
-        cat_idx = _first_col(col_map, "category")
-        subcat_idx = _first_col(col_map, "sub_category", "subcategory", "sub_categories", "sub_category_name")
-        if cat_idx is None or subcat_idx is None:
-            continue
-        
         cat_name = str(row[cat_idx]).strip() if row[cat_idx] else None
         subcat_name = str(row[subcat_idx]).strip() if row[subcat_idx] else None
         
@@ -346,7 +354,13 @@ def parse_excel_hierarchy(
             raw_image_str = str(raw_image_val).strip()
             if raw_image_str:
                 if assets_path and (raw_image_str.startswith("http://") or raw_image_str.startswith("https://")):
-                    image_link = _download_image_to_assets(raw_image_str, assets_path) or raw_image_str
+                    if download_remote_images:
+                        if raw_image_str in image_url_cache:
+                            image_link = image_url_cache[raw_image_str] or raw_image_str
+                        else:
+                            image_link = None
+                    else:
+                        image_link = raw_image_str
                 else:
                     image_link = raw_image_str
         
@@ -375,23 +389,49 @@ def parse_excel_hierarchy(
         # Add to hierarchy
         if cat_name not in categories:
             categories[cat_name] = Category(name=cat_name)
+            subcategory_index[cat_name] = {}
         
         cat = categories[cat_name]
         
-        # Find or create subcategory
-        subcat = None
-        for sc in cat.subcategories:
-            if sc.name == subcat_name:
-                subcat = sc
-                break
-        
+        # Find or create subcategory (indexed for speed on large sheets)
+        subcat = subcategory_index.get(cat_name, {}).get(subcat_name)
         if subcat is None:
             subcat = SubCategory(name=subcat_name)
             cat.subcategories.append(subcat)
+            subcategory_index.setdefault(cat_name, {})[subcat_name] = subcat
         
         subcat.products.append(product)
+        if (
+            assets_path
+            and download_remote_images
+            and not row_images.get(row_0_based)
+            and raw_image_val
+        ):
+            raw_image_str = str(raw_image_val).strip()
+            if raw_image_str.startswith("http://") or raw_image_str.startswith("https://"):
+                pending_remote_images.append((product, raw_image_str))
         total_products += 1
-    
+
+    if assets_path and download_remote_images and pending_remote_images:
+        max_workers = max(1, min(16, int(os.environ.get("CATALOGUE_REMOTE_IMAGE_MAX_WORKERS", "6"))))
+        unique_urls = [u for u in {url for _, url in pending_remote_images} if u not in image_url_cache]
+
+        if unique_urls:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                future_map = {
+                    pool.submit(_download_image_to_assets, url, assets_path): url
+                    for url in unique_urls
+                }
+                for future in as_completed(future_map):
+                    url = future_map[future]
+                    try:
+                        image_url_cache[url] = future.result()
+                    except Exception:
+                        image_url_cache[url] = None
+
+        for product, url in pending_remote_images:
+            product.image_link = image_url_cache.get(url) or url
+
     wb.close()
     
     return CatalogueHierarchy(

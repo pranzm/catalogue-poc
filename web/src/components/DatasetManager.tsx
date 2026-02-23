@@ -1,3 +1,26 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * DatasetManager.tsx — Dataset Row Management Modal
+ * ═══════════════════════════════════════════════════════════════════════
+ * Allows users to view and delete individual rows from an imported
+ * dataset. Opened from the sidebar after a dataset has been linked.
+ *
+ * Displays a table of all rows with:
+ *   - Product name, SKU/Code, Price, Image status
+ *   - Delete button per row (calls DELETE /api/dataset/{id}/row/{idx})
+ *
+ * Changes are applied immediately to the backend. The parent component
+ * is notified of the new row count via the onUpdate callback.
+ *
+ * Props:
+ *   datasetId: number — the dataset ID in SQLite
+ *   rows: any[]       — current dataset rows
+ *   onClose: () => void
+ *   onUpdate: (newRowsCount: number) => void
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useState } from 'react'
 import { deleteDatasetRow } from '../api/dataset'
 

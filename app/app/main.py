@@ -26,16 +26,18 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 
 # Import routers - each handles a specific domain of the API
 # These are registered as API routes under /api prefix
-from app.routers import upload, parse, export, assets, datasets, templates
+from app.routers import upload, parse, export, assets, datasets, templates, auth
 
 # Import storage utilities for data directory path
 from app.services.storage import DATA_DIR
 
 # Import database initializer to create tables on startup
 from app.services.db import init_db
+from app.services.auth import init_auth_table, decode_token
 
 # ──────────────────────────────────────────────────────────────────────────────
 # APPLICATION INITIALIZATION
@@ -47,6 +49,7 @@ app = FastAPI(title="Catalogue POC")
 # Initialize SQLite database tables on startup
 # This creates the 'templates', 'datasets', 'dataset_rows' tables if they don't exist
 init_db()
+init_auth_table()
 
 # ──────────────────────────────────────────────────────────────────────────────
 # ROUTER REGISTRATION
@@ -55,6 +58,7 @@ init_db()
 # ──────────────────────────────────────────────────────────────────────────────
 
 app.include_router(upload.router)      # POST /api/upload - PDF file upload
+app.include_router(auth.router)        # /api/auth/* - Login / verify
 app.include_router(parse.router)       # POST /api/parse/{docId} - PDF parsing
 app.include_router(assets.router)      # POST /api/asset/{docId} - Image upload
 app.include_router(export.router)      # POST /api/export/{docId} - PDF generation
@@ -74,6 +78,40 @@ app.add_middleware(
     allow_methods=["*"],           # Allow all HTTP methods (GET, POST, etc.)
     allow_headers=["*"],           # Allow all headers
 )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# AUTH MIDDLEWARE
+# Protect API routes (except auth/login and docs/health). `/data` is left open
+# for image loading in the editor canvas.
+# ──────────────────────────────────────────────────────────────────────────────
+
+@app.middleware("http")
+async def require_api_auth(request, call_next):
+    path = request.url.path or "/"
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    public_prefixes = (
+        "/healthz",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+        "/api/auth/",
+    )
+    if path.startswith(public_prefixes):
+        return await call_next(request)
+
+    if path.startswith("/api/"):
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+        if not token or not decode_token(token):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Authentication required"},
+            )
+
+    return await call_next(request)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # STATIC FILE SERVING

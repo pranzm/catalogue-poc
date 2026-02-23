@@ -50,13 +50,17 @@ catalogue-poc/
 │   │   │   ├── export.py        # PDF export/generation
 │   │   │   ├── assets.py        # Image asset management
 │   │   │   ├── datasets.py      # Excel dataset handling
-│   │   │   └── templates.py     # Template CRUD
+│   │   │   ├── templates.py     # Template CRUD
+│   │   │   └── auth.py          # Authentication endpoints
 │   │   ├── services/            # Business logic
 │   │   │   ├── parser.py        # PDF parsing engine
 │   │   │   ├── composer.py      # PDF composition/export
 │   │   │   ├── storage.py       # File storage utilities
 │   │   │   ├── db.py            # SQLite operations
-│   │   │   └── fields.py        # Field extraction
+│   │   │   ├── fields.py        # Field extraction
+│   │   │   ├── category_parser.py  # Excel hierarchy parser
+│   │   │   ├── page_templates.py   # Catalogue page generator
+│   │   │   └── auth.py          # JWT + password hashing
 │   │   ├── models/              # Pydantic data models
 │   │   └── resources/           # Static resources (fonts)
 │   ├── data/                    # Per-document data storage
@@ -87,6 +91,7 @@ catalogue-poc/
 │   │   │   ├── templates.ts     # Template API
 │   │   │   ├── dataset.ts       # Dataset API
 │   │   │   ├── catalogue.ts     # Catalogue generation API
+│   │   │   ├── auth.ts          # Authentication API
 │   │   │   └── export.ts        # Export API
 │   │   ├── store/               # Zustand state management
 │   │   └── index.css            # Global styles
@@ -119,6 +124,7 @@ catalogue-poc/
 | [assets.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/routers/assets.py) | `POST /api/asset/{docId}` | Upload/manage image assets |
 | [datasets.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/routers/datasets.py) | `POST/GET /api/dataset/*` | Excel dataset CRUD |
 | [templates.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/routers/templates.py) | `GET /api/templates/*` | Template management |
+| [auth.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/routers/auth.py) | `POST /api/auth/*` | JWT authentication, login, password management |
 
 ### Services (Business Logic)
 
@@ -131,6 +137,7 @@ catalogue-poc/
 | [fields.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/services/fields.py) | Template field extraction & normalization |
 | [category_parser.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/services/category_parser.py) | Excel Master File parsing (Category/Product hierarchy) |
 | [page_templates.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/services/page_templates.py) | Layout generation for Landing/Listing/Detail pages |
+| [auth.py](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/app/app/services/auth.py) | JWT token create/decode, bcrypt password hashing |
 
 ---
 
@@ -174,6 +181,8 @@ flowchart TD
 | [DatasetManager.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/DatasetManager.tsx) | Dataset upload & management |
 | [CatalogueGenerator.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/CatalogueGenerator.tsx) | Excel processing wizard, hierarchy preview, and template generation |
 | [HelpModal.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/HelpModal.tsx) | In-app documentation and help overlay |
+| [LoginPage.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/LoginPage.tsx) | Full-page login form (authentication gate) |
+| [ChangePasswordModal.tsx](file:///Users/pranjalmedhi/Desktop/Pet%20-%20PDF%20-%20Project/catalogue-poc/web/src/components/ChangePasswordModal.tsx) | Admin password change form |
 
 ---
 
@@ -250,6 +259,56 @@ sequenceDiagram
     API-->>User: Combined PDF
 ```
 
+### 4. Authentication Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant API
+    participant Auth as auth.py
+    participant DB
+    
+    User->>Frontend: Enter credentials
+    Frontend->>API: POST /api/auth/login
+    API->>Auth: verify_password(username, password)
+    Auth->>DB: Lookup user, compare bcrypt hash
+    Auth-->>API: JWT token (8h expiry)
+    API-->>Frontend: { token, username }
+    Frontend->>Frontend: Store token in localStorage
+    
+    Note over User,DB: Subsequent requests
+    Frontend->>API: GET /api/auth/verify (Bearer token)
+    API->>Auth: decode_token(token)
+    Auth-->>API: { ok: true, username }
+```
+
+### 5. Two-Phase Dataset Import Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant API
+    participant DB
+    
+    Note over User,DB: PHASE 1: FAST PREVIEW
+    User->>Frontend: Upload Excel
+    Frontend->>API: POST /api/dataset/preview
+    API->>API: parse_workbook(read_only=True, skip_hyperlinks=True)
+    API-->>Frontend: { tempId, fields, rows }
+    
+    Note over User,DB: PHASE 2: USER SELECTS ROWS
+    Frontend->>Frontend: Show DatasetSelector modal
+    User->>Frontend: Check/uncheck rows
+    
+    Note over User,DB: PHASE 3: FINALIZE
+    Frontend->>API: POST /api/dataset/finalize
+    API->>API: parse_workbook(read_only=False, extract images)
+    API->>DB: Save dataset + rows
+    API-->>Frontend: { datasetId, fields, rows }
+```
+
 ---
 
 ## Data Models
@@ -294,6 +353,7 @@ sequenceDiagram
 | `templates` | Stored template definitions |
 | `datasets` | Uploaded Excel dataset metadata |
 | `dataset_rows` | Individual rows from Excel files |
+| `users` | User accounts (username, bcrypt password hash) |
 
 ---
 
@@ -326,6 +386,15 @@ sequenceDiagram
 | GET | `/api/dataset` | List datasets |
 | GET | `/api/dataset/{datasetId}` | Get dataset details |
 | POST | `/api/export/{docId}` | Export/generate PDF |
+| POST | `/api/auth/login` | Exchange credentials for JWT |
+| GET | `/api/auth/verify` | Verify JWT token validity |
+| POST | `/api/auth/change-password` | Update admin password |
+| POST | `/api/dataset/preview` | Fast Excel preview (no images) |
+| POST | `/api/dataset/finalize` | Full import with image extraction |
+| POST | `/api/catalogue/hierarchy` | Preview Excel category tree |
+| POST | `/api/catalogue/generate` | Generate complete catalogue PDF |
+| POST | `/api/catalogue/template` | Generate editable template from Excel |
+| POST | `/api/catalogue/template-from-preview/{tempId}` | Generate template reusing preview temp file |
 
 ---
 

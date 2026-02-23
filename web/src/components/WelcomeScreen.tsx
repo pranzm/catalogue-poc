@@ -1,68 +1,89 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════
+ * WelcomeScreen.tsx — Landing / Onboarding Page
+ * ═══════════════════════════════════════════════════════════════════════
+ * Full-screen overlay shown when the application first loads.
+ * Provides a visual introduction to the application's capabilities:
+ *   - PDF to Template conversion
+ *   - Excel automation
+ *   - Visual editor
+ *   - Instant export
+ *
+ * Uses createPortal to render on top of everything in document.body.
+ * Includes animated gradient blobs and a fade-out transition when
+ * the user clicks "Launch Studio".
+ *
+ * Props:
+ *   onEnter: () => void — called after the fade-out animation completes
+ *
+ * OWNER: pranz.m(pranjalMedhi)
+ * ═══════════════════════════════════════════════════════════════════════
+ */
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
 type Props = {
-    onEnter: () => void
+  onEnter: () => void
 }
 
 export default function WelcomeScreen({ onEnter }: Props) {
-    const [fading, setFading] = useState(false)
+  const [fading, setFading] = useState(false)
 
-    const handleEnter = () => {
-        setFading(true)
-        setTimeout(onEnter, 800) // Match CSS transition
-    }
+  const handleEnter = () => {
+    setFading(true)
+    setTimeout(onEnter, 800) // Match CSS transition
+  }
 
-    return createPortal(
-        <div className={`welcome-overlay ${fading ? 'fade-out' : ''}`}>
-            <div className="welcome-bg">
-                <div className="blob blob-1"></div>
-                <div className="blob blob-2"></div>
-                <div className="blob blob-3"></div>
-            </div>
+  return createPortal(
+    <div className={`welcome-overlay ${fading ? 'fade-out' : ''}`}>
+      <div className="welcome-bg">
+        <div className="blob blob-1"></div>
+        <div className="blob blob-2"></div>
+        <div className="blob blob-3"></div>
+      </div>
 
-            <div className="welcome-content">
-                <div className="hero-section">
-                    <div className="badge">v1.2 Beta</div>
-                    <h1 className="hero-title">
-                        Catalogue <span className="gradient-text">Studio</span>
-                    </h1>
-                    <p className="hero-subtitle">
-                        Transform static PDFs and raw Excel data into interactive, editable
-                        masterpieces. The next generation of catalogue automation.
-                    </p>
+      <div className="welcome-content">
+        <div className="hero-section">
+          <div className="badge">v1.2 Beta</div>
+          <h1 className="hero-title">
+            Catalogue <span className="gradient-text">Studio</span>
+          </h1>
+          <p className="hero-subtitle">
+            Transform static PDFs and raw Excel data into interactive, editable
+            masterpieces. The next generation of catalogue automation.
+          </p>
 
-                    <button className="enter-btn" onClick={handleEnter}>
-                        <span>Launch Studio</span>
-                        <svg /* Icon */ width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-                    </button>
-                </div>
+          <button className="enter-btn" onClick={handleEnter}>
+            <span>Launch Studio</span>
+            <svg /* Icon */ width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          </button>
+        </div>
 
-                <div className="features-grid">
-                    <div className="feature-card">
-                        <div className="icon">📄</div>
-                        <h3>PDF to Template</h3>
-                        <p>Upload existing PDFs and instantly make every text and image editable.</p>
-                    </div>
-                    <div className="feature-card">
-                        <div className="icon">📊</div>
-                        <h3>Excel Automation</h3>
-                        <p>Convert Master Files into structured multi-page catalogues automatically.</p>
-                    </div>
-                    <div className="feature-card">
-                        <div className="icon">🎨</div>
-                        <h3>Visual Editor</h3>
-                        <p>Drag, drop, resize, and style elements with a professional canvas tool.</p>
-                    </div>
-                    <div className="feature-card">
-                        <div className="icon">🚀</div>
-                        <h3>Instant Export</h3>
-                        <p>Generate high-fidelity PDFs ready for print or digital distribution.</p>
-                    </div>
-                </div>
-            </div>
+        <div className="features-grid">
+          <div className="feature-card">
+            <div className="icon">📄</div>
+            <h3>PDF to Template</h3>
+            <p>Upload existing PDFs and instantly make every text and image editable.</p>
+          </div>
+          <div className="feature-card">
+            <div className="icon">📊</div>
+            <h3>Excel Automation</h3>
+            <p>Convert Master Files into structured multi-page catalogues automatically.</p>
+          </div>
+          <div className="feature-card">
+            <div className="icon">🎨</div>
+            <h3>Visual Editor</h3>
+            <p>Drag, drop, resize, and style elements with a professional canvas tool.</p>
+          </div>
+          <div className="feature-card">
+            <div className="icon">🚀</div>
+            <h3>Instant Export</h3>
+            <p>Generate high-fidelity PDFs ready for print or digital distribution.</p>
+          </div>
+        </div>
+      </div>
 
-            <style>{`
+      <style>{`
         .welcome-overlay {
           position: fixed;
           inset: 0;
@@ -205,7 +226,7 @@ export default function WelcomeScreen({ onEnter }: Props) {
           line-height: 1.5;
         }
       `}</style>
-        </div>,
-        document.body
-    )
+    </div>,
+    document.body
+  )
 }
