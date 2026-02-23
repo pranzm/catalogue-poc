@@ -13,16 +13,18 @@ export default function Inspector() {
   const page = pages[currentPage]
   const it = page?.items.find((i) => i.id === selection[0])
 
-  if (!it) {
+  if (!page || !it) {
     return <div style={{ padding: 12, fontSize: 12, color: '#64748b' }}>Select any text/image on the page to edit.</div>
   }
+  const pageIndex = page.pageIndex
+  const itemId = it.id
 
   async function onReplaceImage(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f || !docId) return
     const form = new FormData(); form.append('file', f)
     const res = await axios.post(`/api/asset/${docId}`, form)
     const assetId = res.data.assetId
-    updateItem(page.pageIndex, it.id, { assetId })
+    updateItem(pageIndex, itemId, { assetId })
   }
 
   return (

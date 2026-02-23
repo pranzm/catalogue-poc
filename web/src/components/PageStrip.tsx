@@ -71,7 +71,7 @@ export default function PageStrip() {
             c.width = viewport.width
             c.height = viewport.height
             const ctx = c.getContext('2d')!
-            await pg.render({ canvasContext: ctx, viewport }).promise
+            await pg.render({ canvas: c, canvasContext: ctx, viewport }).promise
             list.push(c)
           }
           if (!cancel) setThumbs(list)
