@@ -22,6 +22,7 @@
  * OWNER: pranz.m(pranjalMedhi)
  * ═══════════════════════════════════════════════════════════════════════
  */
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { useEditor } from '../store/useEditor'
 
@@ -33,15 +34,34 @@ function measurePx(text: string, fontFamily = 'Helvetica', fontPx = 12) {
 }
 
 export default function Inspector() {
-  const { docId, pages, currentPage, selection, updateItem, setItemSize, deleteSelected } = useEditor()
+  const { docId, pages, currentPage, selection, updateItem, setItemSize, deleteSelected, setSelection } = useEditor()
   const page = pages[currentPage]
   const it = page?.items.find((i) => i.id === selection[0])
+  const [draftId, setDraftId] = useState('')
+  const [idError, setIdError] = useState<string>()
+
+  useEffect(() => {
+    setDraftId(it?.id || '')
+    setIdError(undefined)
+  }, [it?.id])
 
   if (!page || !it) {
     return <div style={{ padding: 12, fontSize: 12, color: '#64748b' }}>Select any text/image on the page to edit.</div>
   }
   const pageIndex = page.pageIndex
   const itemId = it.id
+
+  function applyIdRename() {
+    const nextId = (draftId || '').trim()
+    if (!nextId || nextId === itemId) return
+    if (page.items.some((x) => x.id === nextId && x.id !== itemId)) {
+      setIdError('Another item already uses this ID on this page')
+      return
+    }
+    updateItem(pageIndex, itemId, { id: nextId })
+    setSelection([nextId])
+    setIdError(undefined)
+  }
 
   async function onReplaceImage(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f || !docId) return
@@ -60,6 +80,19 @@ export default function Inspector() {
 
       <div style={{ fontSize: 12, color: '#334155' }}><b>ID:</b> {it.id}</div>
       <div style={{ fontSize: 12, color: '#334155' }}><b>Type:</b> {it.type}</div>
+      <div>
+        <label style={{ fontSize: 12, color: '#334155' }}>Field ID (match Excel column name)</label>
+        <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+          <input
+            value={draftId}
+            onChange={(e) => setDraftId(e.target.value)}
+            onBlur={applyIdRename}
+            style={{ flex: 1, padding: 6, border: '1px solid #c7c9d1', borderRadius: 8 }}
+          />
+          <button className="btn" onClick={applyIdRename}>Set</button>
+        </div>
+        {idError && <div style={{ marginTop: 4, fontSize: 12, color: '#dc2626' }}>{idError}</div>}
+      </div>
 
       {it.type === 'text' && (
         <>
